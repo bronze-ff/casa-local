@@ -4,15 +4,16 @@ Fotos (grade, Início, movimento) vêm prontas do próprio DVR (`/cgi-bin/snapsh
 o DVR, e o servidor não gasta CPU. O go2rtc decodifica um quadro H.264 com ffmpeg a cada foto (~1 s de CPU
 cheia no Celeron do debian), então só é usado se o DVR falhar. Vídeo ao vivo continua pelo go2rtc.
 """
+import hashlib
 import http.client
+import logging
 import os
 from pathlib import Path
 import re
+import secrets
 import socket
 import threading
 import time
-import urllib.error
-import urllib.request
 from urllib.parse import unquote, urlsplit
 
 from .models import AppError
@@ -37,11 +38,15 @@ CAMERAS = [
 IDS = {camera["id"] for camera in CAMERAS}
 MAX_FRAME = 4 * 1024 * 1024
 LIVE_SECONDS = 600
-CACHE_WORKERS = 3  # o DVR atende uma foto por vez em ~0,5-1 s; mais trabalhadores só fazem fila nele
+CACHE_WORKERS = 2  # o DVR atende uma foto por vez (~0,5-1 s); mais trabalhadores só fazem fila nele
 # Fotos renovadas em segundo plano e servidas da memória. Só a câmera que alguém pediu nos últimos
 # VIEWER_WINDOW segundos é renovada a cada ACTIVE_REFRESH; as outras, a cada IDLE_REFRESH.
 ACTIVE_REFRESH, IDLE_REFRESH, VIEWER_WINDOW, MAX_SERVED_AGE = 4, 120, 30, 300
 SNAPSHOT_TIMEOUT = 6
+LOCK_PAUSE = 1800  # s sem tentar o DVR depois de um login recusado (o DVR bloqueia a conta com insistência)
+ERROR_PAUSE = 60  # s sem tentar depois de 3 falhas seguidas de rede/imagem
+LOG = logging.getLogger(__name__)
+BUSY = object()  # DVR atendendo outra foto: fica a foto anterior, sem cair no ffmpeg
 
 
 def go2rtc_config_path():
@@ -65,12 +70,21 @@ def dvr_channels(path=None):
 
 
 class DvrSnapshots:
-    """Foto JPEG pronta do DVR Intelbras/Dahua. Credenciais relidas do go2rtc.yaml quando o arquivo muda."""
+    """Foto JPEG pronta do DVR Intelbras/Dahua. Credenciais relidas do go2rtc.yaml quando o arquivo muda.
 
-    def __init__(self, path=None):
-        self.path = path
-        self.lock = threading.Lock()
-        self.stamp, self.channels, self.openers = None, {}, {}
+    O DVR bloqueia a conta (inclusive o RTSP do go2rtc) depois de alguns logins errados. Por isso: um pedido por
+    vez, digest feito aqui com UMA tentativa por foto (o urllib repete até 5 vezes e divide o contador entre
+    threads) e, se o DVR recusar o login, nenhuma tentativa nova por LOCK_PAUSE segundos.
+    """
+
+    def __init__(self, path=None, clock=time.monotonic):
+        self.path, self.clock = path, clock
+        self.lock = threading.Lock()  # credenciais em memória
+        self.turn = threading.Lock()  # um pedido por vez ao DVR
+        self.stamp, self.channels = None, {}
+        self.paused_until = 0.0
+        self.failures = 0
+        self.last_error = None
 
     def _channel(self, camera_id):
         path = Path(self.path or go2rtc_config_path())
@@ -80,34 +94,83 @@ class DvrSnapshots:
             return None
         with self.lock:
             if stamp != self.stamp:
-                self.stamp, self.channels, self.openers = stamp, dvr_channels(path), {}
+                self.stamp, self.channels = stamp, dvr_channels(path)
+                self.paused_until, self.failures = 0.0, 0  # credencial nova: pode tentar de novo
             return self.channels.get(camera_id)
 
-    def _opener(self, host, user, password):
-        with self.lock:
-            opener = self.openers.get((host, user))
-            if opener is None:
-                manager = urllib.request.HTTPPasswordMgrWithDefaultRealm()
-                manager.add_password(None, f"http://{host}", user, password)
-                opener = urllib.request.build_opener(urllib.request.HTTPDigestAuthHandler(manager), urllib.request.HTTPBasicAuthHandler(manager))
-                self.openers[(host, user)] = opener
-            return opener
+    @staticmethod
+    def _get(host, path, headers=None):
+        connection = http.client.HTTPConnection(host, 80, timeout=SNAPSHOT_TIMEOUT)
+        try:
+            connection.request("GET", path, headers=headers or {})
+            response = connection.getresponse()
+            return response.status, response.getheader("WWW-Authenticate", ""), response.getheader("Content-Type", ""), response.read(MAX_FRAME + 1)
+        finally:
+            connection.close()
+
+    @staticmethod
+    def authorization(challenge, user, password, path, cnonce):
+        """Cabeçalho Digest (RFC 2617, MD5, qop=auth) para um desafio do DVR; None se o desafio não for Digest."""
+        if not challenge.lower().startswith("digest "):
+            return None
+        fields = {key: quoted or bare for key, quoted, bare in re.findall(r'(\w+)=(?:"([^"]*)"|([^\s,]*))', challenge[7:])}
+        if "nonce" not in fields or fields.get("algorithm", "MD5").upper() != "MD5":
+            return None
+        md5 = lambda text: hashlib.md5(text.encode("utf-8")).hexdigest()
+        realm, nonce = fields.get("realm", ""), fields["nonce"]
+        ha1, ha2 = md5(f"{user}:{realm}:{password}"), md5(f"GET:{path}")
+        qop = "auth" if "auth" in [q.strip() for q in fields.get("qop", "").split(",")] else None
+        nc = "00000001"
+        answer = md5(f"{ha1}:{nonce}:{nc}:{cnonce}:{qop}:{ha2}") if qop else md5(f"{ha1}:{nonce}:{ha2}")
+        header = f'Digest username="{user}", realm="{realm}", nonce="{nonce}", uri="{path}", response="{answer}"'
+        if qop:
+            header += f', qop={qop}, nc={nc}, cnonce="{cnonce}"'
+        if "opaque" in fields:
+            header += f', opaque="{fields["opaque"]}"'
+        return header
 
     def fetch(self, camera_id):
-        """JPEG da câmera, ou None se o DVR não estiver configurado ou não entregar uma imagem válida."""
+        """JPEG da câmera; BUSY se outro pedido ocupa o DVR; None sem DVR configurado, pausado ou sem imagem válida."""
         source = self._channel(camera_id)
-        if not source:
+        if not source or self.clock() < self.paused_until:
             return None
-        host, user, password, channel = source
+        if not self.turn.acquire(timeout=SNAPSHOT_TIMEOUT):
+            return BUSY
         try:
-            with self._opener(host, user, password).open(f"http://{host}/cgi-bin/snapshot.cgi?channel={channel}", timeout=SNAPSHOT_TIMEOUT) as response:
-                data = response.read(MAX_FRAME + 1)
-                kind = response.headers.get("Content-Type", "").split(";")[0].strip()
-        except (OSError, http.client.HTTPException, ValueError):
-            return None
-        if kind != "image/jpeg" or not data.startswith(b"\xff\xd8") or len(data) > MAX_FRAME:
-            return None
-        return data
+            if self.clock() < self.paused_until:
+                return None
+            host, user, password, channel = source
+            path = f"/cgi-bin/snapshot.cgi?channel={channel}"
+            try:
+                status, challenge, kind, data = self._get(host, path)
+                if status == 401:
+                    header = self.authorization(challenge, user, password, path, secrets.token_hex(8))
+                    if header is None:
+                        return self._pause("O DVR pediu um login que o painel não conhece.", LOCK_PAUSE)
+                    status, _, kind, data = self._get(host, path, {"Authorization": header})
+                    if status == 401:
+                        return self._pause("O DVR recusou o login da foto.", LOCK_PAUSE)
+            except (OSError, http.client.HTTPException):
+                return self._fail("O DVR não respondeu à foto.")
+            if status != 200 or kind.split(";")[0].strip() != "image/jpeg" or not data.startswith(b"\xff\xd8") or len(data) > MAX_FRAME:
+                return self._fail(f"O DVR respondeu {status} sem imagem.")
+            self.failures, self.last_error = 0, None
+            return data
+        finally:
+            self.turn.release()
+
+    def _pause(self, reason, seconds):
+        self.paused_until, self.last_error = self.clock() + seconds, reason
+        LOG.warning("Fotos pelo DVR pausadas por %d min: %s Usando o go2rtc enquanto isso.", seconds // 60, reason)
+        return None
+
+    def _fail(self, reason):
+        self.failures += 1
+        self.last_error = reason
+        if self.failures >= 3:  # DVR fora ou lento: dá um tempo antes de insistir
+            self.failures = 0
+            return self._pause(reason, ERROR_PAUSE)
+        return None
 
 
 class CameraBridge:
@@ -161,7 +224,12 @@ class CameraBridge:
                     continue
                 try:
                     self._store(camera_id, self._fetch(camera_id))
-                except (AppError, OSError, http.client.HTTPException):
+                except AppError as error:
+                    if error.code != "busy":  # ocupado: a foto anterior continua valendo
+                        with self.cache_lock:
+                            self.cache.pop(camera_id, None)
+                    self.stop_event.wait(1)
+                except (OSError, http.client.HTTPException):
                     # Sem quadro válido, a câmera fica indisponível até a próxima tentativa.
                     with self.cache_lock:
                         self.cache.pop(camera_id, None)
@@ -246,6 +314,8 @@ class CameraBridge:
             raise AppError("Muitas imagens ao mesmo tempo.", 429, "busy")
         try:
             data = self.dvr.fetch(camera_id)
+            if data is BUSY:
+                raise AppError("As câmeras estão ocupadas; tente de novo em instantes.", 429, "busy")
             if data:
                 return data
             # Sem foto do DVR: o go2rtc decodifica um quadro (ffmpeg, pesado no Celeron).
