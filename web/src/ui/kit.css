@@ -108,18 +108,16 @@ dialog.ov::backdrop { background: rgba(18, 18, 17, .5); -webkit-backdrop-filter:
   dialog.ov.ov-panel .ov-box { width: min(480px, 92vw); height: 100dvh; max-height: 100dvh; border-radius: var(--r-xl) 0 0 var(--r-xl); border-right: 0; }
 }
 
-/* Rascunho de brilho: o que a luz relatou ao lado do que ainda não foi enviado */
-.draft { display: grid; gap: 14px; }
-.draft .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.draft .box { border-radius: var(--r-l); padding: 14px 16px; background: var(--glass-in); }
-.draft .box.dirty { background: transparent; border: 2px dashed var(--info); }
-.draft .box.dirty .v { color: var(--info); }
-@media (max-width: 340px) { .draft .pair { grid-template-columns: 1fr; } }
+/* Brilho: valor grande, slider que aplica ao soltar, atalhos e uma linha de estado */
+.draft { display: grid; gap: 12px; }
+.draft .v { color: var(--ink); }
+.draft .v.same { visibility: hidden; }
+.draft .presets .chip { flex: 1 1 0; min-width: 0; justify-content: center; }
 
 /* O que é raro (aprender, cadastro, explicações) fica fechado atrás de um resumo */
 .more { border-top: 1px solid var(--glass-line); }
 .more summary { min-height: var(--hit); display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--mut); }
 .more[open] summary { margin-bottom: 10px; }
 .seg button:focus-visible { outline-offset: -3px; }
-.draft .pair .box { padding: 10px 14px; }
-.draft .pair .num.l { font-size: 30px; }
+
+

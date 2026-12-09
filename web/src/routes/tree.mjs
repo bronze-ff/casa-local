@@ -23,7 +23,7 @@ export function createTree({ stubs = {} } = {}) {
   const cache = new Map();
   function load(file) {
     file = resolve(file);
-    for (const [suffix, module] of Object.entries(stubs)) if (file.endsWith(suffix)) return module;
+    for (const [suffix, module] of Object.entries(stubs)) if (file.replaceAll("\\", "/").endsWith(suffix)) return module;
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} };
     cache.set(file, module);

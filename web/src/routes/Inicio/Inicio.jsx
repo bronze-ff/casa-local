@@ -6,7 +6,7 @@ import { hrefFor } from '../../core/route.js';
 import { Icon } from '../../ui/Icon.jsx';
 import { Banner, Chip, Skeleton } from '../../ui/kit.jsx';
 import { useShell } from '../../shell/context.js';
-import { ClimateObject, LabCard, LastMotion, LightObject, Modes, OtherDevices, Presence, RecentActions, Tiles, useClock, useHistory } from './Parts.jsx';
+import { ClimateObject, LabCard, LastMotion, LightObject, Modes, OtherDevices, Presence, QuickTiles, RecentActions, Tiles, useClock, useHistory } from './Parts.jsx';
 import { HeroCameras, WideCameras } from './Wide.jsx';
 import { DEVICE_FILTERS, ambientOf, greetingFor, headlineOf, showsIn } from './view.js';
 
@@ -27,7 +27,7 @@ export default function Inicio() {
   const now = useClock();
   const location = usePoll('/api/location', 60000);
   const motion = usePoll(preview ? null : '/api/motion', tray ? 30000 : 15000);
-  const lab = usePoll('/api/homelab', wide ? 5000 : 15000);
+  const lab = usePoll(mobile ? null : '/api/homelab', wide ? 5000 : 15000); // celular não mostra o lab no Início
   const history = useHistory(lab, wide);
   const [cameras, setCameras] = useState([]);
   const [filter, setFilter] = useState('tudo');
@@ -72,29 +72,48 @@ export default function Inicio() {
   }
 
   const headline = headlineOf(devices);
+  const greeting = (
+    <header className="page-head inicio-head">
+      <div className="col">
+        <span className="eyebrow">{longDay.charAt(0).toUpperCase() + longDay.slice(1)}</span>
+        <h1 className="h1">{greetingFor(now)}</h1>
+        <p className="sub headline">
+          {headline.parts.join(' · ')}
+          {headline.offline.map((d) => <span key={d.id}> · <a className="warn-link" href={hrefFor(d.kind === 'tv' ? 'tv' : d.kind === 'climate' ? 'clima' : 'luzes', d.kind === 'light' ? d.id : undefined)}>{d.name.toLowerCase()} sem conexão</a></span>)}
+        </p>
+      </div>
+      {!mobile && <a className="btn p" href={hrefFor('cameras')}><Icon name="cam" size={18} />Todas as câmeras</a>}
+    </header>
+  );
+
+  if (mobile) {
+    // Celular: o que se usa todo dia primeiro (aparelhos e modos); câmera num cartão curto; pessoas só com posição.
+    const located = (location.data?.people || []).some((p) => p.last);
+    return (
+      <div className="col inicio phone">
+        {banners}
+        {greeting}
+        <QuickTiles devices={devices} blocked={blocked} />
+        <Modes scenes={home.scenes} devices={devices} blocked={blocked} />
+        {!preview && <LastMotion motion={motion} cameraNames={names} row />}
+        {located && <Presence location={location.data} />}
+        <RecentActions actions={home.recentActions} />
+      </div>
+    );
+  }
+
   const summary = ambientOf(devices);
   const [lead, ...restClimates] = climates;
   const show = (kind) => showsIn(filter, kind);
   return (
     <div className={`col inicio ${wide ? 'wide' : ''}`}>
       {banners}
-      <header className="page-head inicio-head">
-        <div className="col">
-          <span className="eyebrow">{longDay.charAt(0).toUpperCase() + longDay.slice(1)}</span>
-          <h1 className="h1">{greetingFor(now)}</h1>
-          <p className="sub headline">
-            {headline.parts.join(' · ')}
-            {headline.offline.map((d) => <span key={d.id}> · <a className="warn-link" href={hrefFor(d.kind === 'tv' ? 'tv' : d.kind === 'climate' ? 'clima' : 'luzes', d.kind === 'light' ? d.id : undefined)}>{d.name.toLowerCase()} sem conexão</a></span>)}
-          </p>
-        </div>
-        {!mobile && <a className="btn p" href={hrefFor('cameras')}><Icon name="cam" size={18} />Todas as câmeras</a>}
-      </header>
-      {mobile && <Presence location={location.data} />}
+      {greeting}
       <Modes scenes={home.scenes} devices={devices} blocked={blocked} />
       <div className="hero">
-        {!preview && (mobile ? <LastMotion motion={motion} cameraNames={names} /> : <HeroCameras cameras={cameras} motion={motion} available={!preview} />)}
+        {!preview && <HeroCameras cameras={cameras} motion={motion} available={!preview} />}
         <div className="hero-side">
-          {!mobile && <Tiles now={now} />}
+          <Tiles now={now} />
           {lead ? <ClimateObject device={lead} blocked={blocked} /> : <LabCard lab={lab} blocked={blocked} />}
         </div>
       </div>

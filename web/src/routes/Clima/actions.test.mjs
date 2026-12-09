@@ -87,12 +87,12 @@ test('Clima: Aprender — entrar e abrir extras não enviam; Gravar estado, Regr
   assert.equal(e.calls.length, 3);
 });
 
-test('Luzes: cor, Aplicar, cena e branco quente enviam UM POST cada; ajustar o rascunho e trocar de lâmpada não enviam', { skip }, async () => {
+test('Luzes: cor, atalho de brilho, cena e branco quente enviam UM POST cada; atalho igual ao atual e trocar de lâmpada não enviam', { skip }, async () => {
   const e = env();
   const app = e.tree.mount(e.load('routes/Luzes/Luzes.jsx'));
   await sends(e, app, 'Vermelho', '/api/devices/quarto-luz/commands', { action: 'set', values: { colorHex: '#FF3B30' } });
-  await quiet(e, app, 'Diminuir brilho'); // só o rascunho
-  await sends(e, app, 'Aplicar 75%', '/api/devices/quarto-luz/commands', { action: 'set', values: { brightness: 75 } });
+  await quiet(e, app, '80%'); // já está em 80: nada sai
+  await sends(e, app, '60%', '/api/devices/quarto-luz/commands', { action: 'set', values: { brightness: 60 } });
   await sends(e, app, 'Noite', '/api/scenes/noite/run', {});
   await quiet(e, app, 'Banheiro · apagada'); // trocar a seleção não envia
   await sends(e, app, 'Branco quente', '/api/devices/banheiro-luz/commands', { action: 'set', values: { colorHex: '#FFD6A0', power: true } }); // luz apagada + "ligar ao escolher cor" = acende

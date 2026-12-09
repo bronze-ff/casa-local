@@ -100,15 +100,14 @@ test('overlay fechado não deixa conteúdo na árvore; aberto tem título ligado
   assert.match(open, /class="ov-foot"><button>Salvar<\/button>/);
 });
 
-test('brilho: mostra o relatado ao lado do rascunho; igual ao relatado, Aplicar fica desabilitado com motivo; só brilho usa Draft', opts, () => {
+test('brilho: mostra o valor atual e aplica ao soltar, sem botão Aplicar; sem leitura diz isso; só brilho usa Draft', opts, () => {
   const { Draft, render, h } = kit();
   const html = render(h(Draft, { reported: 40, onApply() {} }));
-  assert.match(html, /Relatado pela luz/);
-  assert.match(html, /Rascunho/);
-  assert.match(html, /igual ao relatado/);
-  assert.match(html, /disabled=""[^>]*>Aplicar 40%/);
-  assert.match(html, /O rascunho é igual ao que a luz relatou\./);
-  assert.match(html, /aria-label="Brilho do rascunho"/);
+  assert.match(html, />40<span class="u">%<\/span>/);
+  assert.match(html, /Solte o dedo para aplicar\./);
+  assert.match(html, /type="range"[^>]*aria-label="Brilho"/);
+  assert.ok(!/Aplicar|Rascunho/.test(html));
   const unknown = render(h(Draft, { reported: null, onApply() {} }));
-  assert.match(unknown, /sem leitura do aparelho/);
+  assert.match(unknown, /A luz não informou o brilho\./);
+  assert.match(render(h(Draft, { reported: 40, busy: true, onApply() {} })), /Enviando 40%…/);
 });

@@ -14,3 +14,7 @@
 .extras .extra { min-height: 64px; justify-content: flex-start; text-align: left; }
 .timers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 420px) { .timers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Estado desconhecido: sem dial vazio, só o aviso e os botões de ligar e desligar logo abaixo. */
+.ac-unknown { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 18px 8px 6px; }
+.ac-unknown-ic { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%; background: var(--glass-2); border: 1px solid var(--glass-line); }
+.ac-unknown .sub { max-width: 34ch; }

@@ -11,3 +11,8 @@
 .picker { display: grid; gap: 12px; }
 .lights-pick { display: flex; gap: 10px; flex-wrap: wrap; }
 @media (max-width: 560px) { .lamp { width: 96px; height: 96px; } .lamp .bulb { width: 44px; height: 44px; } }
+/* Lâmpada | número | botão: três colunas fixas, o número encolhe e nunca fica embaixo do botão. */
+.light-main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; container: luz / inline-size; }
+.light-read { min-width: 0; }
+.light-read .num.xl { font-size: clamp(40px, 16cqw, 96px); white-space: nowrap; }
+@media (max-width: 560px) { .light-main { gap: 10px; } }

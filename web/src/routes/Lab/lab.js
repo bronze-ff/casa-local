@@ -35,6 +35,7 @@ export const gb = (mb) => (Number.isFinite(mb) ? Math.round((mb / 1024) * 10) / 
 
 export const backupState = (backups, now = Date.now()) => {
   if (!backups) return null;
+  if (backups.ok === false) return { kind: 'fail', label: 'falhou' };
   if (!backups.last) return { kind: 'fail', label: 'sem backup' };
   return now / 1000 - backups.last > BACKUP_LATE_S ? { kind: 'warn', label: 'atrasado' } : { kind: 'ok', label: 'ok' };
 };

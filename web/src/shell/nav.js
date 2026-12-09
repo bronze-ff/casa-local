@@ -51,9 +51,10 @@ export function resolveRoute(route, tray) {
   return { kind: 'shell', route: route.name === 'alerta' ? { name: '', param: '' } : route };
 }
 
-/** Selo de conexão em linguagem humana. Prévia nunca parece a casa real. */
-export function connectionOf({ online, mode }) {
+/** Selo de conexão em linguagem humana. Prévia nunca parece a casa real; pelo endereço .ts.net o acesso é pelo Tailscale. */
+export function connectionOf({ online, mode, host = '' }) {
   if (!online) return { kind: 'err', label: 'Sem conexão' };
   if (mode === 'preview') return { kind: 'sim', label: 'Prévia · nada é enviado' };
+  if (/\.ts\.net$/i.test(host)) return { kind: 'ok', label: 'Tailscale' };
   return { kind: 'ok', label: 'Rede local' };
 }

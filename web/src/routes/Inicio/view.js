@@ -68,20 +68,22 @@ export function whereIs(person, places = [], ago = (v) => String(v)) {
 export const newestEvent = (events = []) => events.reduce((best, e) => (!best || e.start > best.start ? e : best), null);
 
 /** Medidores do computador. Zero continua zero; ausente (null/undefined) vira traço e nunca "0". */
-export function meters(stats = {}) {
+export function meters(stats = {}, native = false) {
   const pct = (v) => (v == null ? '—' : `${v}%`);
-  return [
+  const all = [
     { key: 'cpu', label: 'CPU', value: pct(stats.cpu), warn: (stats.cpu ?? 0) >= 90 },
     { key: 'mem', label: 'Memória', value: pct(stats.memory?.used), warn: (stats.memory?.used ?? 0) >= 85 },
     { key: 'gpu', label: 'GPU', value: stats.gpu?.temp == null ? '—' : `${Math.round(stats.gpu.temp)}°`, warn: (stats.gpu?.temp ?? 0) >= 80 },
     { key: 'wsl', label: 'WSL', value: stats.wslGb == null ? '—' : `${String(stats.wslGb).replace('.', ',')} GB`, warn: (stats.wslGb ?? 0) >= 5.5 },
   ];
+  return native ? all.filter((m) => m.key !== 'gpu' && m.key !== 'wsl') : all; // servidor Linux: sem GPU nem WSL
 }
 
 /** Texto do modo jogo. Ação aceita não é fim do processo: o passo atual vem do servidor. */
 export function gameText(d) {
   if (d.step) return d.step;
   if (d.mode === 'jogo') return `Ligado${d.reason?.startsWith('auto:') ? ` · entrou sozinho com ${d.reason.slice(5)}` : ''} · mídia e downloads parados`;
+  if (d.native) return d.auto ? `Normal · pausa sozinho quando você abre ${(d.games || []).join(', ')} no PC` : 'Normal · tudo rodando';
   return d.auto ? `Desligado · liga sozinho ao abrir ${(d.games || []).join(', ')}` : 'Desligado';
 }
 

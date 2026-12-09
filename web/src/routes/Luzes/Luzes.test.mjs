@@ -21,16 +21,15 @@ test('as duas luzes aparecem para escolher; o parâmetro da rota seleciona a seg
   assert.ok(!/<section class="obj[^"]*" aria-label="quarto-luz"/.test(second));
 });
 
-test('brilho: relatado ao lado do rascunho, só "Aplicar" envia, cinco atalhos e +/-', opts, () => {
+test('brilho: valor atual grande, aplica ao soltar (sem botão Aplicar), cinco atalhos e +/-', opts, () => {
   const html = render();
-  assert.match(html, /Relatado pela luz/);
-  assert.match(html, /Rascunho/);
-  assert.match(html, /igual ao relatado/);
-  assert.match(html, /disabled=""[^>]*>Aplicar 40%/, 'sem diferença, Aplicar fica desabilitado');
+  assert.match(html, /<span class="num m v[^"]*" aria-live="polite">40<span class="u">%<\/span>/);
+  assert.match(html, /Solte o dedo para aplicar\./);
+  assert.ok(!/Aplicar 40%|Rascunho|Relatado pela luz/.test(html), 'sem rascunho nem botão Aplicar');
   for (const value of [20, 40, 60, 80, 100]) assert.match(html, new RegExp(`aria-pressed="(true|false)"[^>]*>${value}%</button>`));
   assert.match(html, /aria-label="Diminuir brilho"/);
   assert.match(html, /aria-label="Aumentar brilho"/);
-  assert.match(html, /aria-label="Brilho do rascunho"/);
+  assert.match(html, /type="range"[^>]*aria-label="Brilho"/);
   assert.match(html, /min="10"/);
 });
 
@@ -69,7 +68,7 @@ test('bloqueio explicado em texto: sem conexão com a lâmpada, não configurada
 test('estado desconhecido: não deixa ajustar brilho e diz por quê; prévia é avisada', opts, () => {
   const html = render({ home: home({}, { state: { power: null } }) });
   assert.match(html, /A luz não informou o estado\./);
-  assert.match(html, /sem leitura do aparelho/);
+  assert.match(html, /type="range"[^>]*disabled=""/, 'sem estado, o brilho fica travado');
   assert.match(render({ home: home({ mode: 'preview' }) }), /Prévia: os ajustes são simulados/);
 });
 

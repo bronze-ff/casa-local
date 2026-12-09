@@ -1,11 +1,19 @@
-"""Read-only camera bridge to a local go2rtc; DVR credentials live only in go2rtc."""
+"""Read-only camera bridge to a local go2rtc; DVR credentials live only in go2rtc.yaml.
+
+Fotos (grade, Início, movimento) vêm prontas do próprio DVR (`/cgi-bin/snapshot.cgi`): quem codifica o JPEG é
+o DVR, e o servidor não gasta CPU. O go2rtc decodifica um quadro H.264 com ffmpeg a cada foto (~1 s de CPU
+cheia no Celeron do debian), então só é usado se o DVR falhar. Vídeo ao vivo continua pelo go2rtc.
+"""
 import http.client
 import os
+from pathlib import Path
 import re
 import socket
 import threading
 import time
-from urllib.parse import urlsplit
+import urllib.error
+import urllib.request
+from urllib.parse import unquote, urlsplit
 
 from .models import AppError
 
@@ -29,10 +37,77 @@ CAMERAS = [
 IDS = {camera["id"] for camera in CAMERAS}
 MAX_FRAME = 4 * 1024 * 1024
 LIVE_SECONDS = 600
-CACHE_WORKERS = 5  # ~1-2 s de espera por quadro-chave cada; CPU de verdade é pequena (decodifica um quadro D1)
-# go2rtc decodes one keyframe with ffmpeg per snapshot (~1-2 s each), so snapshots are refreshed
-# in the background and served from memory: fast while someone is looking, slow when idle.
+CACHE_WORKERS = 3  # o DVR atende uma foto por vez em ~0,5-1 s; mais trabalhadores só fazem fila nele
+# Fotos renovadas em segundo plano e servidas da memória. Só a câmera que alguém pediu nos últimos
+# VIEWER_WINDOW segundos é renovada a cada ACTIVE_REFRESH; as outras, a cada IDLE_REFRESH.
 ACTIVE_REFRESH, IDLE_REFRESH, VIEWER_WINDOW, MAX_SERVED_AGE = 4, 120, 30, 300
+SNAPSHOT_TIMEOUT = 6
+
+
+def go2rtc_config_path():
+    default = Path.home() / ("AppData/Local" if os.name == "nt" else ".config") / "go2rtc" / "go2rtc.yaml"
+    return Path(os.environ.get("CASA_GO2RTC_CONFIG", default))
+
+
+def dvr_channels(path=None):
+    """{camN: (host, usuário, senha, canal)} lido das linhas `camN: rtsp://...channel=N` do go2rtc.yaml."""
+    try:
+        text = Path(path or go2rtc_config_path()).read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    found = {}
+    for camera_id, url in re.findall(r"^\s*(cam\d+):\s*['\"]?(rtsp://[^\s'\"]+)", text, re.M):
+        parts = urlsplit(url)
+        channel = re.search(r"[?&]channel=(\d{1,2})(?:&|$)", url)
+        if camera_id in IDS and parts.hostname and parts.username and channel:
+            found[camera_id] = (parts.hostname, unquote(parts.username), unquote(parts.password or ""), int(channel.group(1)))
+    return found
+
+
+class DvrSnapshots:
+    """Foto JPEG pronta do DVR Intelbras/Dahua. Credenciais relidas do go2rtc.yaml quando o arquivo muda."""
+
+    def __init__(self, path=None):
+        self.path = path
+        self.lock = threading.Lock()
+        self.stamp, self.channels, self.openers = None, {}, {}
+
+    def _channel(self, camera_id):
+        path = Path(self.path or go2rtc_config_path())
+        try:
+            stamp = path.stat().st_mtime_ns
+        except OSError:
+            return None
+        with self.lock:
+            if stamp != self.stamp:
+                self.stamp, self.channels, self.openers = stamp, dvr_channels(path), {}
+            return self.channels.get(camera_id)
+
+    def _opener(self, host, user, password):
+        with self.lock:
+            opener = self.openers.get((host, user))
+            if opener is None:
+                manager = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+                manager.add_password(None, f"http://{host}", user, password)
+                opener = urllib.request.build_opener(urllib.request.HTTPDigestAuthHandler(manager), urllib.request.HTTPBasicAuthHandler(manager))
+                self.openers[(host, user)] = opener
+            return opener
+
+    def fetch(self, camera_id):
+        """JPEG da câmera, ou None se o DVR não estiver configurado ou não entregar uma imagem válida."""
+        source = self._channel(camera_id)
+        if not source:
+            return None
+        host, user, password, channel = source
+        try:
+            with self._opener(host, user, password).open(f"http://{host}/cgi-bin/snapshot.cgi?channel={channel}", timeout=SNAPSHOT_TIMEOUT) as response:
+                data = response.read(MAX_FRAME + 1)
+                kind = response.headers.get("Content-Type", "").split(";")[0].strip()
+        except (OSError, http.client.HTTPException, ValueError):
+            return None
+        if kind != "image/jpeg" or not data.startswith(b"\xff\xd8") or len(data) > MAX_FRAME:
+            return None
+        return data
 
 
 class CameraBridge:
@@ -47,22 +122,29 @@ class CameraBridge:
         self.live = threading.BoundedSemaphore(3)
         self.cache = {}  # camera id -> (jpeg, monotonic time captured)
         self.attempted = {}  # camera id -> monotonic time of the last background attempt
+        self.viewed = {}  # camera id -> monotonic time someone last asked for its frame
         self.in_flight = set()
         self.cache_lock = threading.Lock()
         self.last_viewer = 0.0
+        self.dvr = DvrSnapshots()
         self.stop_event = threading.Event()
         self.workers = []
 
     def _next_due(self):
-        interval = ACTIVE_REFRESH if time.monotonic() - self.last_viewer < VIEWER_WINDOW else IDLE_REFRESH
         now = time.monotonic()
         with self.cache_lock:
-            waiting = [(now - self.attempted.get(c["id"], -1e9), c["id"]) for c in CAMERAS if c["id"] not in self.in_flight]
+            waiting = []
+            for camera in CAMERAS:
+                camera_id = camera["id"]
+                if camera_id in self.in_flight:
+                    continue
+                interval = ACTIVE_REFRESH if now - self.viewed.get(camera_id, -1e9) < VIEWER_WINDOW else IDLE_REFRESH
+                overdue = now - self.attempted.get(camera_id, -1e9) - interval
+                if overdue >= 0:
+                    waiting.append((overdue, camera_id))
             if not waiting:
                 return None
-            age, camera_id = max(waiting)
-            if age < interval:
-                return None
+            _, camera_id = max(waiting)
             self.in_flight.add(camera_id)
             self.attempted[camera_id] = now
             return camera_id
@@ -150,6 +232,7 @@ class CameraBridge:
         self._check(camera_id)
         self.last_viewer = time.monotonic()
         with self.cache_lock:
+            self.viewed[camera_id] = self.last_viewer
             data, stamp = self.cache.get(camera_id, (b"", -1e9))
         age = time.monotonic() - stamp
         if data and age <= MAX_SERVED_AGE:
@@ -162,6 +245,10 @@ class CameraBridge:
         if not self.frames.acquire(timeout=6):
             raise AppError("Muitas imagens ao mesmo tempo.", 429, "busy")
         try:
+            data = self.dvr.fetch(camera_id)
+            if data:
+                return data
+            # Sem foto do DVR: o go2rtc decodifica um quadro (ffmpeg, pesado no Celeron).
             connection, response = self._open(f"/api/frame.jpeg?src={camera_id}", 7)
             try:
                 if response.status != 200 or response.getheader("Content-Type", "").split(";")[0] != "image/jpeg":

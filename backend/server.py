@@ -1,6 +1,7 @@
 """Private HTTP boundary and allowlisted built-asset serving."""
 import argparse
 from collections import defaultdict, deque
+import gzip
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
@@ -210,7 +211,8 @@ class CasaHandler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-        self.send_header("Cache-Control", "no-store")
+        # Só os arquivos com hash no nome (/assets/*) ficam em cache; página, sw.js e API, nunca.
+        self.send_header("Cache-Control", getattr(self, "cache_control", None) or "no-store")
         if getattr(self, "command_context", None) is not None:
             self.send_header("X-Request-Id", self.command_context.request_id)
         super().end_headers()
@@ -494,6 +496,9 @@ class CasaHandler(BaseHTTPRequestHandler):
                 self.json_response(200, self.server.energy.summary())
             elif path == "/api/motion":
                 self.json_response(200, self.server.motion.status())
+            elif path == "/api/motion/recentes":
+                # Só a última hora: a bandeja pergunta a cada 20 s e não precisa das 24 h (~24 KB) toda vez.
+                self.json_response(200, self.server.motion.status(hours=1))
             elif motion_camera := re.fullmatch(r"/api/motion/(cam[0-9]{1,2})", path):
                 self.json_response(200, self.server.motion.status(camera=motion_camera[1]))
             elif photo := re.fullmatch(r"/api/motion/(\d{9,11}-[0-9a-f]{6})\.jpg", path):
@@ -611,18 +616,51 @@ class CasaHandler(BaseHTTPRequestHandler):
         resolved = candidate.resolve()
         if not resolved.is_relative_to(self.server.dist_dir) or any(p.is_symlink() for p in [candidate, *candidate.parents] if p != self.server.dist_dir and p.is_relative_to(self.server.dist_dir)) or not resolved.is_file():
             raise AppError("Interface ainda não compilada ou arquivo indisponível.", 404, "not_found")
-        data = resolved.read_bytes()
         media_type = mimetypes.guess_type(resolved.name)[0] or "application/octet-stream"
         if resolved.suffix == ".js":
             media_type = "text/javascript"
+        accepts_gzip = "gzip" in self.headers.get("Accept-Encoding", "").lower()
+        data, compressed = static_body(resolved, accepts_gzip and resolved.suffix.lower() in COMPRESSIBLE)
+        # Nome com hash: o conteúdo nunca muda, então o navegador guarda por um ano sem perguntar.
+        self.cache_control = "public, max-age=31536000, immutable" if decoded.startswith("/assets/") else None
         self.send_response(200)
         self.send_header("Content-Type", media_type)
         self.send_header("Content-Length", str(len(data)))
+        if resolved.suffix.lower() in COMPRESSIBLE:
+            self.send_header("Vary", "Accept-Encoding")
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
         if decoded == "/sw.js":
             self.send_header("Service-Worker-Allowed", "/")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
+
+
+COMPRESSIBLE = {".js", ".css", ".html", ".svg", ".webmanifest", ".json"}
+_static_cache = {}
+_static_lock = threading.Lock()
+
+
+def static_body(path, compress):
+    """(bytes, comprimido?) de um arquivo do build; a versão gzip fica em memória até o arquivo mudar."""
+    stat = path.stat()
+    key = (str(path), stat.st_mtime_ns, stat.st_size, compress)
+    with _static_lock:
+        cached = _static_cache.get(key)
+    if cached is not None:
+        return cached
+    data = path.read_bytes()
+    result = (data, False)
+    if compress and len(data) > 512:
+        packed = gzip.compress(data, compresslevel=9, mtime=0)
+        if len(packed) < len(data):
+            result = (packed, True)
+    with _static_lock:
+        if len(_static_cache) > 256:
+            _static_cache.clear()
+        _static_cache[key] = result
+    return result
 
 
 def main():

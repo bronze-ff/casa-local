@@ -5,6 +5,14 @@
 .cen-summary { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin: 0; }
 .cen-summary > div { padding: 12px; border: 1px solid var(--line); border-radius: var(--r-m); }
 .cen-summary dd { margin: 0; font-weight: 700; font-size: 18px; overflow-wrap: anywhere; }
+/* Atalhos das seções: uma linha que rola de lado no celular, sem empilhar 7 botões antes do conteúdo. */
+.cen-nav { flex-wrap: wrap; gap: 8px; }
+.app.mobile .cen-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.app.mobile .cen-summary > div { padding: 10px; }
+.app.mobile .cen-summary dd { font-size: 15px; }
+.app.mobile .cen-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding: 2px 16px; }
+.app.mobile .cen-nav::-webkit-scrollbar { display: none; }
+.app.mobile .cen-nav .btn { flex: none; border-radius: var(--r-pill); }
 .cen-big { font-size: 22px; font-weight: 700; }
 .cen-stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
 .cen-stats > div { display: flex; flex-direction: column; gap: 2px; }

@@ -443,7 +443,12 @@ class Tray:
 
     def poll_motion(self):
         try:
-            motion = self.fetch("/api/motion")
+            try:
+                motion = self.fetch("/api/motion/recentes")  # última hora: basta para achar o que é novo
+            except urllib.error.HTTPError as error:
+                if error.code != 404:
+                    raise
+                motion = self.fetch("/api/motion")  # servidor antigo, sem a rota curta
         except (OSError, ValueError):
             return 0
         names = {c["id"]: c["name"] for c in self.cameras}

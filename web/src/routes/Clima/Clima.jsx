@@ -17,7 +17,7 @@ const BASE = `/api/devices/${DEVICE}`;
 
 /**
  * Clima por infravermelho. O ar NÃO informa o que está fazendo: tudo aqui é o último comando enviado (ESTIMADO).
- * Dial: arrastar só muda a tela; um único comando sai ao soltar. Sem Aplicar extra (só o brilho usa rascunho + Aplicar).
+ * Dial: arrastar só muda a tela; um único comando sai ao soltar. Sem estado conhecido, o dial dá lugar a Ligar/Desligar.
  */
 export default function Clima() {
   const { home, homeAt, stateError } = useHome();
@@ -103,28 +103,38 @@ export default function Clima() {
             <span className="cap">{learning ? 'Estado a gravar' : ['Ar do quarto', labelOf(MODES, state.mode)?.toLowerCase(), labelOf(FANS, state.fan)?.toLowerCase()].filter(Boolean).join(' · ')}</span>
             <span className="row"><Confidence kind={kind} /><CommandState command={command} /></span>
           </div>
-          <Dial label="Temperatura do ar" unit=" graus" min={17} max={30} values={learning ? undefined : available} value={templess || temp == null ? null : temp} disabled={busy || locked || templess}
-            onCommit={(value) => (learning ? setDraft((old) => ({ ...old, temperature: value })) : available.includes(value) ? send({ temperature: value }) : null)}>
-            {(shown) => (
-              <>
-                <span className="num xl" aria-live="polite">{templess ? 'Auto' : shown == null ? '—' : <>{shown}<sup>°</sup></>}</span>
-                <span className="sub">{learning ? 'gravando' : templess ? 'o ar decide' : 'estimado'}</span>
-              </>
-            )}
-          </Dial>
-          <div className="row" style={{ justifyContent: 'center', gap: 20 }}>
-            <IconButton icon="minus" label="Diminuir temperatura" className="step round" size={28} disabled={busy || locked || (learning ? draft.temperature <= 17 : !available.some((t) => t < state.temperature))} onClick={() => step(-1)} />
-            <IconButton icon="plus" label="Aumentar temperatura" className="step round" size={28} disabled={busy || locked || (learning ? draft.temperature >= 30 : !available.some((t) => t > state.temperature))} onClick={() => step(1)} />
-          </div>
-          <p className="sub" style={{ textAlign: 'center' }}>
-            {learning ? 'Gravando: o ar não recebe nada até você tocar em Gravar.' : unknown ? 'Estado estimado desconhecido' : state.power ? 'Ligado · estimado' : 'Desligado · estimado'} · {device.updatedAt ? `último envio ${fmtAgo(device.updatedAt)}` : 'sem envio recente'}
-          </p>
+          {unknown && !learning ? (
+            <div className="ac-unknown" role="status">
+              <span className="ac-unknown-ic" aria-hidden="true"><Icon name="snow" size={30} /></span>
+              <b className="h2">Sem confirmação do ar</b>
+              <span className="sub">O ar não avisa se está ligado. Ligue ou desligue por aqui e confira no aparelho.</span>
+            </div>
+          ) : (
+            <>
+            <Dial label="Temperatura do ar" unit=" graus" min={17} max={30} values={learning ? undefined : available} value={templess || temp == null ? null : temp} disabled={busy || locked || templess}
+              onCommit={(value) => (learning ? setDraft((old) => ({ ...old, temperature: value })) : available.includes(value) ? send({ temperature: value }) : null)}>
+              {(shown) => (
+                <>
+                  <span className="num xl" aria-live="polite">{templess ? 'Auto' : shown == null ? '—' : <>{shown}<sup>°</sup></>}</span>
+                  <span className="sub">{learning ? 'gravando' : templess ? 'o ar decide' : 'estimado'}</span>
+                </>
+              )}
+            </Dial>
+            <div className="row" style={{ justifyContent: 'center', gap: 20 }}>
+              <IconButton icon="minus" label="Diminuir temperatura" className="step round" size={28} disabled={busy || locked || (learning ? draft.temperature <= 17 : !available.some((t) => t < state.temperature))} onClick={() => step(-1)} />
+              <IconButton icon="plus" label="Aumentar temperatura" className="step round" size={28} disabled={busy || locked || (learning ? draft.temperature >= 30 : !available.some((t) => t > state.temperature))} onClick={() => step(1)} />
+            </div>
+            </>
+          )}
+          {!(unknown && !learning && !device.updatedAt) && <p className="sub" style={{ textAlign: 'center' }}>
+            {learning ? 'Gravando: o ar não recebe nada até você tocar em Gravar.' : unknown ? 'Sem confirmação' : state.power ? 'Ligado · estimado' : 'Desligado · estimado'} · {device.updatedAt ? `último envio ${fmtAgo(device.updatedAt)}` : 'sem envio recente'}
+          </p>}
           {noSignal && <Banner kind="warn" icon="alert">Nenhuma temperatura aprendida para este modo e ventilação. Use Aprender para gravar os sinais.</Banner>}
           {templess && <Banner kind="warn" icon="alert">Neste modo o controle não envia temperatura; o próprio ar decide. Para escolher, use Resfriar ou Aquecer.</Banner>}
           {!learning && (unknown
             ? <Button variant="p" disabled={blocked || !initial || initial.fan !== 'auto' || initial.temperature !== 24} reason={blocked ? reason : 'Esse estado inicial não foi aprendido.'} onClick={() => send({ power: true, temperature: 24, mode: 'cool', fan: 'auto' })}>Ligar em 24 °C · resfriar · auto</Button>
             : <Button variant={state.power ? 's' : 'p'} icon="power" busy={busy} disabled={blocked || (state.power && !!ir && !ir.off)} reason={state.power && !!ir && !ir.off ? 'Desligar ainda não foi aprendido. Use Aprender › Gravar desligar.' : reason || undefined} onClick={() => send({ power: !state.power })}>{state.power ? 'Desligar o ar' : 'Ligar o ar'}</Button>)}
-          {!learning && unknown && !!ir?.off && <Button variant="s" disabled={blocked} reason={reason || undefined} onClick={() => send({ power: false })}>Enviar desligar</Button>}
+          {!learning && unknown && !!ir?.off && <Button variant="s" disabled={blocked} reason={reason || undefined} onClick={() => send({ power: false })}>Desligar</Button>}
           {!learning && !!ir && !ir.off && <p className="hint">Desligar ainda não foi aprendido. Use Aprender › Gravar desligar.</p>}
         </section>
 

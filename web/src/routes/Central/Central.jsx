@@ -38,7 +38,7 @@ export default function Central() {
       {stateError && <Banner kind="warn" icon="off" title="Sem conexão com o PC de casa">Mostrando o último estado conhecido, {fmtAgo(homeAt)}. As alterações ficam bloqueadas.</Banner>}
       <section className="col" aria-label="Resumo da central">
         {summary.length > 0 && <dl className="cen-summary">{summary.map(([label, value]) => <div key={label}><dt className="cap">{label}</dt><dd>{value}</dd></div>)}</dl>}
-        <nav className="row wrap" aria-label="Seções da central">
+        <nav className="row cen-nav" aria-label="Seções da central">
           {SECTIONS.map(([id, label]) => <button key={id} type="button" className="btn s" onClick={() => goTo(id)}>{label}</button>)}
         </nav>
       </section>

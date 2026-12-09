@@ -32,7 +32,7 @@ export function Services({ s, blocked, reason, send, here }) {
           );
         })}
       </ul>
-      <p className="hint">Serviços no WSL (Debian + Docker), mídia no HD D:. Fora de casa, abra pelo Tailscale. Os links são privados e só funcionam na sua rede.</p>
+      <p className="hint">{s.native ? 'Serviços no Docker deste servidor.' : 'Serviços no WSL (Debian + Docker), mídia no HD D:.'} Fora de casa, abra pelo Tailscale. Os links são privados e só funcionam na sua rede.</p>
     </section>
   );
 }

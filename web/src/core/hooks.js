@@ -16,7 +16,7 @@ const browserVisibility = {
 const noSubscribe = () => () => {};
 
 /** Estado completo da store: home, homeAt, commands, bootError, stateError. */
-export const useHome = () => useSyncExternalStore(home.subscribe, home.getSnapshot);
+export const useHome = () => useSyncExternalStore(home.subscribe, home.getSnapshot, home.getSnapshot);
 
 /** Comando em andamento ou último resultado do aparelho (por físico). */
 export function useCommand(deviceId) {
@@ -42,7 +42,7 @@ export function usePoll(path, every = 5000) {
   const [own, setOwn] = useState({ data: null, error: null, at: 0 });
   const poller = useRef(null);
   const shared = path === '/api/state';
-  const store = useSyncExternalStore(shared ? home.subscribe : noSubscribe, home.getSnapshot);
+  const store = useSyncExternalStore(shared ? home.subscribe : noSubscribe, home.getSnapshot, home.getSnapshot);
   useEffect(() => {
     if (!path || shared) return undefined;
     const mine = createPoller({

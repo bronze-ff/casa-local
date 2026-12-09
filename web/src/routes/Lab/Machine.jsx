@@ -19,7 +19,7 @@ function Reading({ label, detail, value, unit, history, series, hi, high }) {
   );
 }
 
-/** CPU, memória, GPU, WSL, discos e backup. Valor ausente fica como — (nunca zero); a idade da leitura sempre aparece. */
+/** CPU, memória, GPU e WSL (só no PC), discos e backup. Valor ausente fica como — (nunca zero); a idade da leitura sempre aparece. */
 export function Machine({ s, now = Date.now() }) {
   const st = s.stats || {};
   const gpu = st.gpu;
@@ -36,9 +36,9 @@ export function Machine({ s, now = Date.now() }) {
       <div className="lab-reads">
         <Reading label="CPU" value={st.cpu} unit="%" history={history} series="cpu" hi={100} high={st.cpu >= 70} />
         <Reading label="Memória" detail={st.memory ? `de ${st.memory.totalGb} GB` : undefined} value={st.memory?.used} unit="%" history={history} series="mem" hi={100} high={st.memory?.used >= 80} />
-        <Reading label="GPU · temperatura" detail={gpu ? `${gpu.use ?? '—'}% de uso · ${gb(gpu.memUsed) ?? '—'} de ${gb(gpu.memTotal) ?? '—'} GB` : 'sem leitura da GPU'}
-          value={gpu?.temp == null ? null : Math.round(gpu.temp)} unit="°" history={history} series="gpu" hi={100} high={gpu?.temp >= 75} />
-        <Reading label="WSL · memória presa" value={st.wslGb} unit=" GB" history={history} series="wsl" />
+        {!s.native && <Reading label="GPU · temperatura" detail={gpu ? `${gpu.use ?? '—'}% de uso · ${gb(gpu.memUsed) ?? '—'} de ${gb(gpu.memTotal) ?? '—'} GB` : 'sem leitura da GPU'}
+          value={gpu?.temp == null ? null : Math.round(gpu.temp)} unit="°" history={history} series="gpu" hi={100} high={gpu?.temp >= 75} />}
+        {!s.native && <Reading label="WSL · memória presa" value={st.wslGb} unit=" GB" history={history} series="wsl" />}
       </div>
       {st.disks?.length > 0 && (
         <div className="col">
@@ -56,8 +56,10 @@ export function Machine({ s, now = Date.now() }) {
           <div className="col tight">
             <b>Backup noturno</b>
             <span className="sub">{s.backups.last
-              ? `Último ${fmtAgo(s.backups.last, now)} · ${s.backups.count} guardado${s.backups.count > 1 ? 's' : ''}${s.backups.sizeMb == null ? '' : ` · ${s.backups.sizeMb} MB`} no HD D:`
-              : 'Ainda não rodou: sai às 04:30 para o HD D:'}</span>
+              ? (s.backups.where
+                ? `${s.backups.running ? 'Rodando agora' : `Último ${fmtAgo(s.backups.last, now)}`} · ${s.backups.where}`
+                : `Último ${fmtAgo(s.backups.last, now)} · ${s.backups.count} guardado${s.backups.count > 1 ? 's' : ''}${s.backups.sizeMb == null ? '' : ` · ${s.backups.sizeMb} MB`} no HD D:`)
+              : s.backups.where ? `Ainda não rodou · ${s.backups.where}` : 'Ainda não rodou: sai às 04:30 para o HD D:'}</span>
           </div>
           <Status kind={backup.kind === 'ok' ? 'ok' : backup.kind === 'warn' ? 'warn' : 'err'}>{backup.label}</Status>
         </div>

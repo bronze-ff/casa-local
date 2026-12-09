@@ -43,6 +43,8 @@ test('selo de conexão: sem conexão, prévia e rede local, em português', () =
   assert.equal(connectionOf({ online: true, mode: 'preview' }).kind, 'sim');
   assert.match(connectionOf({ online: true, mode: 'preview' }).label, /nada é enviado/);
   assert.deepEqual(connectionOf({ online: true, mode: 'local' }), { kind: 'ok', label: 'Rede local' });
+  assert.deepEqual(connectionOf({ online: true, mode: 'local', host: 'debian.tail634fb2.ts.net' }), { kind: 'ok', label: 'Tailscale' });
+  assert.equal(connectionOf({ online: true, mode: 'local', host: '192.168.0.10' }).label, 'Rede local');
 });
 
 test('tema: ciclo auto → claro → escuro; bandeja sempre escura; armazenamento ruim não quebra', () => {

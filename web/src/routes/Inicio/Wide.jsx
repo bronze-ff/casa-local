@@ -50,7 +50,7 @@ export function HeroCameras({ cameras, motion, available, thumbs = true }) {
           {photo && <img src={photo} alt="" />}
           <span className="lb tl-ab">{latest ? 'Último movimento' : 'Quadro parado'}</span>
           {fresh && <span className="lb tr-ab">Novo</span>}
-          <span className="hero-cap"><b>{leadName}</b><span>{latest ? `foto, não vídeo · ${fmtTime(latest.start)} · ${latest.count}×` : frames[lead]?.url ? `foto · ${fmtAgo(frames[lead].at)}` : 'carregando…'}</span></span>
+          <span className="hero-cap"><b>{leadName}</b><span>{latest ? `movimento às ${fmtTime(latest.start)} · ${latest.count}×` : frames[lead]?.url ? `foto · ${fmtAgo(frames[lead].at)}` : 'carregando…'}</span></span>
         </a>
       )}
       {available && thumbs && shown.length > 0 && (

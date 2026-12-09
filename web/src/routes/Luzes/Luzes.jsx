@@ -7,7 +7,7 @@ import { Draft } from '../../ui/Draft.jsx';
 import { Banner, Button, CommandState, Confidence, Empty, IconButton, Segmented, Skeleton, Switch } from '../../ui/kit.jsx';
 import { COLORS, LIGHT_IDS, ROOMS, WHITES, colorName, colorValues, isWhite } from './colors.js';
 
-/** Uma lâmpada: estado relatado, brilho em rascunho + Aplicar, ligar/apagar e cor. Dados reais; nada simulado fora da prévia. */
+/** Uma lâmpada: estado informado, brilho que aplica ao soltar, ligar/apagar e cor. Dados reais; nada simulado fora da prévia. */
 function LightCard({ device, blocked, reason, run, busy }) {
   const command = useCommand(device.id);
   const state = device.state || {};
@@ -29,13 +29,13 @@ function LightCard({ device, blocked, reason, run, busy }) {
         <div className="col tight"><h2 className="h2">{device.name}</h2><span className="sub">{state.power == null ? 'estado desconhecido' : lit ? 'acesa' : 'apagada'}{device.updatedAt ? ` · ${fmtAgo(device.updatedAt)}` : ''}</span></div>
         <span className="row"><Confidence kind={kind} /><CommandState command={command} /></span>
       </div>
-      <div className="row" style={{ gap: 20 }}>
+      <div className="light-main">
         <div className={`lamp ${lit ? '' : 'off'}`} style={style} aria-hidden="true"><span className="glow" /><span className="bulb" /></div>
-        <div className="col tight grow"><span className="num xl" aria-live="polite">{brightness == null ? '—' : <>{brightness}<span className="u">%</span></>}</span><span className="sub">brilho relatado pela luz</span></div>
+        <div className="col tight light-read"><span className="num xl" aria-live="polite">{state.power === false ? 'Apagada' : brightness == null ? '—' : <>{brightness}<span className="u">%</span></>}</span><span className="sub">{state.power === false ? 'toque para ligar' : 'brilho atual'}</span></div>
         <IconButton icon="power" label={lit ? `Apagar ${device.name.toLowerCase()}` : `Ligar ${device.name.toLowerCase()}`} className={`big round ${lit ? 'on' : ''}`} size={26} aria-pressed={lit ? 'true' : 'false'} disabled={blocked || busy} onClick={() => send({ power: !lit })} />
       </div>
       {reason && <p className="hint" role="status">{reason}</p>}
-      <Draft label="Brilho" reported={brightness} min={10} max={100} presets={[20, 40, 60, 80, 100]} busy={busy} disabled={blocked || state.power == null} reason={reason || (state.power == null ? 'A luz não informou o estado.' : undefined)} confidence={null} onApply={(value) => send({ brightness: value })} />
+      <Draft label="Brilho" reported={brightness} min={10} max={100} presets={[20, 40, 60, 80, 100]} busy={busy} disabled={blocked || state.power == null} reason={reason || (state.power == null ? 'A luz não informou o estado.' : undefined)} onApply={(value) => send({ brightness: value })} />
       <div className="picker">
         <div className="row sp wrap"><h3 className="cap">Cor</h3><Switch on={turnOn} onChange={setTurnOn}>Ligar ao escolher cor</Switch></div>
         <Segmented label="Branco ou cor" value={color ? (isWhite(color) ? 'white' : 'color') : null} disabled={blocked || busy}

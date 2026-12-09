@@ -76,7 +76,7 @@ test('movimento: foto parada com câmera e hora; "Novo" só se há não vistos; 
   const motion = { data: { events: [{ id: 'm1', camera: 'cam1', start: 1730000000, count: 3, photo: true }, { id: 'm0', camera: 'cam1', start: 10, count: 1 }], unseenBy: { cam1: 1 } }, reload() {} };
   const html = render({ polls: polls({ '/api/motion': motion }) });
   assert.match(html, /\/api\/motion\/m1\.jpg/);
-  assert.match(html, /foto, não vídeo/);
+  assert.match(html, /movimento às/);
   assert.match(html, /3×/);
   assert.match(html, />Novo</);
   assert.match(render({ polls: polls({ '/api/motion': { data: { events: [] }, reload() {} } }) }), /Nenhum movimento registrado/);

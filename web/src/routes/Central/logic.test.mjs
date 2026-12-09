@@ -10,7 +10,7 @@ test('resumo: só o que o servidor devolveu; sem dados não inventa número', ()
   assert.deepEqual(summaryOf(null, undefined), []);
   assert.deepEqual(summaryOf(null, [{}, {}]), [['Modos', '2']]);
   const full = summaryOf({ state: 'warn', checks: [{ state: 'ok' }, { state: 'fail' }], machine: { memory: { used: 40 }, disk: { freeGb: 80 } } }, []);
-  assert.deepEqual(full.map(([k]) => k), ['Sistema', 'Avisos', 'Memória', 'Disco livre', 'Modos']);
+  assert.deepEqual(full.map(([k]) => k), ['Sistema', 'Avisos', 'Modos'], 'memória e disco ficam só em Saúde');
   assert.equal(full.find(([k]) => k === 'Avisos')[1], '1');
   assert.equal(summaryOf({ state: 'ok', checks: [] }, undefined).some(([k]) => k === 'Memória'), false);
   assert.equal(fmtUptime(null), '—');

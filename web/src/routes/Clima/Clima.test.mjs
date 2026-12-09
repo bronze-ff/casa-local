@@ -30,10 +30,11 @@ test('o ar é ESTIMADO: número do dial, selo "Estimado" e aviso de que o ar nã
   assert.ok(!/Confirmado/.test(html), 'nada do ar é confirmado');
 });
 
-test('estado desconhecido: dial sem valor, nada de zero ou desligado inventado, ligar no padrão aprendido', opts, () => {
+test('estado desconhecido: sem dial vazio, nada de zero ou desligado inventado, ligar no padrão aprendido', opts, () => {
   const html = render({ power: null, temperature: null, mode: null, fan: null });
-  assert.match(html, /aria-valuetext="desconhecido"/);
-  assert.match(html, /Estado estimado desconhecido/);
+  assert.ok(!/role="slider"/.test(html), 'sem estado conhecido, o dial vazio sai da tela');
+  assert.match(html, /Sem confirmação do ar/);
+  assert.match(html, />Desligar<\/button>/);
   assert.match(html, /Ligar em 24 °C · resfriar · auto/);
   assert.ok(!/Desligado · estimado/.test(html));
 });

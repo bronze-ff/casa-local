@@ -12,9 +12,7 @@ export function summaryOf(health, scenes) {
   if (health) {
     const bad = (health.checks || []).filter((check) => check.state !== 'ok').length;
     items.push(['Sistema', TITLE[health.state] || health.state], ['Avisos', String(bad)]);
-    const machine = health.machine || {};
-    if (machine.memory) items.push(['Memória', `${machine.memory.used}%`]);
-    if (machine.disk) items.push(['Disco livre', `${machine.disk.freeGb} GB`]);
+    // Memória e disco ficam só em Saúde do sistema, logo abaixo: o resumo não repete número.
   }
   if (Array.isArray(scenes)) items.push(['Modos', String(scenes.length)]);
   return items;

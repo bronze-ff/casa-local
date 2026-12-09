@@ -16,6 +16,7 @@ e sem devolver memória da VM (não há VM); "WSL ligado" passa a significar "Do
 from collections import deque
 from copy import deepcopy
 import csv
+from datetime import datetime
 import ctypes
 import io
 import json
@@ -94,6 +95,39 @@ def probe_media(host, probes=MEDIA_PROBES, timeout=6):
         return {name: {"state": state, "status": status} for name, (state, status) in pool.map(one, probes.items())}
 # Backup noturno do home lab (timer homelab-backup no WSL): configs dos serviços e o .env no HD.
 BACKUP_DIR = Path(os.environ.get("CASA_HOMELAB_BACKUPS", r"D:\Homelab\backups"))
+BACKUP_UNIT = os.environ.get("CASA_BACKUP_UNIT", "backup-fora-de-casa")
+BACKUP_WHERE = os.environ.get("CASA_BACKUP_WHERE", "fora de casa (restic)")
+
+
+def systemd_time(text):
+    """Epoch de "Wed 2026-12-09 18:33:49 -03" (formato do `systemctl show`), "@1796848429" ou None ("n/a", vazio)."""
+    text = text.strip()
+    if text.startswith("@") and text[1:].isdigit():
+        return int(text[1:]) or None
+    match = re.fullmatch(r"(?:\w+ )?(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ([+-]\d{2})(\d{2})?", text)
+    if match:
+        offset = f"{match[2]}{match[3] or '00'}"
+        return int(datetime.strptime(f"{match[1]} {offset}", "%Y-%m-%d %H:%M:%S %z").timestamp())
+    match = re.fullmatch(r"(?:\w+ )?(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) UTC", text)
+    if match:
+        return int(datetime.strptime(f"{match[1]} +0000", "%Y-%m-%d %H:%M:%S %z").timestamp())
+    return None
+
+
+def systemd_backup(unit, run=None):
+    """{last, ok, where} do timer `unit` do systemd, ou None se ele não existir. Nada é escrito."""
+    run = run or subprocess.run
+    try:
+        timer = run(["systemctl", "show", f"{unit}.timer", "-p", "LoadState", "-p", "LastTriggerUSec"], capture_output=True, text=True, timeout=5)
+        service = run(["systemctl", "show", f"{unit}.service", "-p", "Result", "-p", "ActiveState"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    fields = dict(line.split("=", 1) for line in (timer.stdout + service.stdout).splitlines() if "=" in line)
+    if fields.get("LoadState") != "loaded":
+        return None
+    last = systemd_time(fields.get("LastTriggerUSec", ""))
+    running = fields.get("ActiveState") in ("active", "activating")
+    return {"last": last, "count": None, "sizeMb": None, "where": BACKUP_WHERE, "ok": running or fields.get("Result") == "success", "running": running}
 DROP_CACHE_EVERY = 600  # o WSL demora a devolver o cache de disco ao Windows (após um reinício, ~4 GB)
 # O WSL só devolve ao Windows blocos de memória livres e contíguos: sem compactar, o modo jogo ficava
 # com ~4 GB presos na VM; compactando, cai para ~2 GB (medido em 24/10/2026).
@@ -413,7 +447,15 @@ class Homelab:
 
     @staticmethod
     def backups():
-        """Último backup noturno do home lab (o arquivo mais novo da pasta de backups no HD)."""
+        """Último backup noturno do home lab (o arquivo mais novo da pasta de backups no HD).
+
+        No Linux nativo (debian) o backup de verdade é o timer systemd BACKUP_UNIT (restic para fora de casa): vale o
+        último disparo dele e se o serviço terminou bem. Sem esse timer, cai na pasta de arquivos, como no PC.
+        """
+        if NATIVE and BACKUP_UNIT:
+            unit = systemd_backup(BACKUP_UNIT)
+            if unit is not None:
+                return unit
         try:
             files = sorted(BACKUP_DIR.glob("homelab-*.tar.gz"))
         except OSError:
@@ -440,7 +482,7 @@ class Homelab:
                                  "status": state.get("status")})
             return {"enabled": self.enabled, "mode": self.mode, "reason": self.reason, "since": int(self.changed), "step": self.step,
                     "auto": self.auto, "games": list(self.games), "gamesOpen": list(self.games_open), "host": self.host,
-                    "wsl": self.running, "services": services, "stats": deepcopy(self.stats), "checked": int(self.checked), "backups": backups,
+                    "wsl": self.running, "native": NATIVE, "services": services, "stats": deepcopy(self.stats), "checked": int(self.checked), "backups": backups,
                     "history": [list(point) for point in self.history]}
 
     def tailnet_host(self):

@@ -100,13 +100,62 @@ export function LightObject({ device, large, blocked = false }) {
       <div className="obj-main">
         <div className="col tight grow">
           <span className={`num ${large ? 'xl' : 'm'}${view.known && lit ? '' : ' word'}`} aria-live="polite">{view.known && lit ? <>{device.state.brightness ?? '—'}<span className="u">%</span></> : view.value}</span>
-          <span className="sub">{view.known ? (lit ? 'brilho relatado pela luz' : 'relatado pela luz') : view.sub}{device.updatedAt ? ` · ${fmtAgo(device.updatedAt)}` : ''}</span>
+          <span className="sub">{view.known ? (lit ? 'brilho atual' : 'toque para acender') : view.sub}{device.updatedAt ? ` · ${fmtAgo(device.updatedAt)}` : ''}</span>
         </div>
         <IconButton icon="power" className={`big round ${lit ? 'on' : ''}`} size={26} label={lit ? `Apagar ${device.name.toLowerCase()}` : `Ligar ${device.name.toLowerCase()}`} aria-pressed={lit ? 'true' : 'false'} disabled={blocked || busy || offline || device.state?.power == null} onClick={toggle} />
       </div>
       {(blocked || offline) && <p className="hint" role="status">{blocked ? 'Sem conexão com o painel.' : 'Sem conexão com a lâmpada.'}</p>}
       {large && <a className="btn g" href={hrefFor('luzes', device.id)}>Brilho e cor em Luzes</a>}
     </section>
+  );
+}
+
+/** Celular: um bloco por aparelho no topo. Luz acende/apaga no toque (a seta abre brilho e cor); ar e TV abrem a tela deles. */
+export function QuickTiles({ devices = [], blocked = false }) {
+  if (!devices.length) return null;
+  return (
+    <section className="qtiles" aria-label="Aparelhos">
+      {devices.map((d) => (d.kind === 'light' ? <LightTile key={d.id} device={d} blocked={blocked} /> : <LinkTile key={d.id} device={d} />))}
+    </section>
+  );
+}
+
+function LightTile({ device, blocked }) {
+  const command = useCommand(device.id);
+  const [run, busy] = useAction();
+  const view = deviceView(device);
+  const lit = device.state?.power === true;
+  const offline = view.sub === 'sem conexão';
+  const disabled = blocked || busy || offline || device.state?.power == null;
+  const toggle = guarded(disabled, () => run(`/api/devices/${device.id}/commands`, { action: 'set', values: { power: !lit } }));
+  const sending = busy || command?.phase === 'pending';
+  const value = sending ? 'enviando…' : lit ? `Acesa · ${device.state.brightness ?? '—'}%` : view.known ? 'Apagada' : view.sub;
+  return (
+    <div className={`qt ${lit ? 'on' : ''}`}>
+      <button type="button" className="qt-hit" aria-pressed={lit ? 'true' : 'false'} aria-label={`${lit ? 'Apagar' : 'Acender'} ${device.name.toLowerCase()}`} disabled={disabled} onClick={toggle}>
+        <span className="qt-ic" aria-hidden="true"><Icon name="luz" size={22} /></span>
+        <b className="qt-n">{device.name}</b>
+        <span className="qt-v">{value}</span>
+      </button>
+      <a className="qt-more" href={hrefFor('luzes', device.id)} aria-label={`Brilho e cor: ${device.name.toLowerCase()}`}><Icon name="next" size={18} /></a>
+    </div>
+  );
+}
+
+function LinkTile({ device }) {
+  const st = device.state || {};
+  const view = deviceView(device);
+  const climate = device.kind === 'climate';
+  const value = view.sub === 'sem conexão' ? 'Sem conexão'
+    : st.power == null ? (climate && st.temperature ? `Último: ${st.temperature}°` : 'Sem confirmação')
+      : climate ? (st.power ? `Ligado · ${st.temperature ?? '—'}°` : 'Desligado')
+        : st.power ? 'Ligada' : 'Desligada';
+  return (
+    <a className={`qt qt-hit ${st.power ? 'on' : ''}`} href={hrefFor(climate ? 'clima' : 'tv')}>
+      <span className="qt-ic" aria-hidden="true"><Icon name={climate ? 'snow' : 'tv'} size={22} /></span>
+      <b className="qt-n">{device.name}</b>
+      <span className="qt-v">{value}</span>
+    </a>
   );
 }
 
@@ -183,10 +232,24 @@ export function OtherDevices({ devices }) {
 }
 
 /** Último movimento: foto parada com câmera e hora. Só aparece com câmeras disponíveis (não na prévia). */
-export function LastMotion({ motion, cameraNames, compact }) {
+export function LastMotion({ motion, cameraNames, compact, row }) {
   const latest = useMemo(() => newestEvent(motion.data?.events), [motion.data]);
   const fresh = latest && (motion.data?.unseenBy?.[latest.camera] || 0) > 0;
   const name = latest && (cameraNames[latest.camera] || latest.camera);
+  if (row) {
+    return (
+      <section className="col" aria-label="Último movimento">
+        <h2 className="cap">Último movimento</h2>
+        {!latest ? <a className="motion-row card" href={hrefFor('cameras')}><span className="sub">{motion.stale ? 'Sem conexão com as câmeras.' : motion.data ? 'Nenhum movimento registrado.' : 'Lendo as câmeras…'}</span></a> : (
+          <a className="motion-row card" href={hrefFor('cameras', latest.camera)} aria-label={`Movimento em ${name}, ${fmtTime(latest.start)}`}>
+            <span className="motion-th">{latest.photo && <img src={`/api/motion/${latest.id}.jpg`} alt="" loading="lazy" />}</span>
+            <span className="col tight grow"><b>{name}</b><span className="sub">{fmtAgo(latest.start)} · {latest.count === 1 ? "1 disparo" : `${latest.count} disparos`}{motion.stale ? ' · sem conexão' : ''}</span></span>
+            {fresh ? <span className="lb">Novo</span> : <Icon name="next" size={18} />}
+          </a>
+        )}
+      </section>
+    );
+  }
   return (
     <section className="card col" aria-label="Último movimento">
       <div className="row sp"><h2 className="h2">Último movimento</h2><a className="btn g" href={hrefFor('cameras')}>Câmeras</a></div>
@@ -195,7 +258,7 @@ export function LastMotion({ motion, cameraNames, compact }) {
         <a className="fr" href={hrefFor('cameras', latest.camera)} style={{ height: compact ? 170 : 300 }} aria-label={`Movimento em ${name}, ${fmtTime(latest.start)}`}>
           {latest.photo && <img src={`/api/motion/${latest.id}.jpg`} alt="" />}
           <span className="lb tl-ab">{name}</span>
-          <span className="lb bl-ab">foto, não vídeo · {fmtTime(latest.start)} · {latest.count}×</span>
+          <span className="lb bl-ab">{fmtTime(latest.start)} · {latest.count}×</span>
           {fresh && <span className="lb tr-ab">Novo</span>}
         </a>
       )}
@@ -210,7 +273,7 @@ export function LabCard({ lab, compact, blocked = false, history }) {
   if (d && !d.enabled) return null;
   const game = d?.mode === 'jogo';
   const toggle = guarded(blocked, async () => { if (await run('/api/homelab', { mode: game ? 'lab' : 'jogo' }, game ? 'Voltando ao normal…' : 'Ligando o modo jogo…')) lab.reload(); });
-  const readings = meters(d?.stats);
+  const readings = meters(d?.stats, d?.native);
   return (
     <section className="sand col" aria-label="Home lab">
       <div className="row sp"><h2 className="h2">Home lab</h2>{!compact && <a className="btn g" href={hrefFor('lab')}>Abrir Lab</a>}</div>

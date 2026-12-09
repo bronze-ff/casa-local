@@ -111,7 +111,7 @@ export default function Shell({ route, layout, tray, registry = {} }) {
   const refresh = useCallback(() => store.refresh().catch(() => { /* o próximo ciclo tenta de novo */ }), []);
   const mode = status.data?.mode || home?.mode;
   const online = !stateError && !bootError;
-  const connection = connectionOf({ online, mode });
+  const connection = connectionOf({ online, mode, host: globalThis.location?.hostname });
   const current = DESTINATIONS[route.name] || DESTINATIONS[''];
   const Screen = registry[route.name]?.Screen;
   const value = useMemo(() => ({ home, refresh, applySnapshot: store.applySnapshot, mode, route, layout, tray }), [home, refresh, mode, route, layout, tray]);
