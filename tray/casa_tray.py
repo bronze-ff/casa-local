@@ -191,6 +191,7 @@ class Tray:
         # zero levava 3–8 s); o alerta nasce no movimento e sai ao sumir.
         self.popup = Janela("popup", self.url, self.remember_tab, self.show, self.popup_exited, resident=True, on_hidden=self.popup_hidden)
         self.popup_started = 0.0
+        self.popup_restarts = []  # horários das reaberturas automáticas (freio contra quedas em série)
         self.alert = Janela("alerta", self.url, lambda tab: None, self.show, lambda proc: None)
         self.device_id, self.device_name = device_identity(), default_name(services)
         self.rule, self.busy, self.held = None, False, {}  # held: câmera -> movimentos segurados
@@ -412,10 +413,19 @@ class Tray:
         self.hidden_at = time.monotonic()
 
     def popup_exited(self, proc):
-        """O processo do popup saiu (Sair, ou caiu): prepara outro, se ele não estava caindo logo ao nascer."""
+        """O processo do popup saiu sem a bandeja pedir (o motor do WebView2 caiu, p.ex.): abre outro.
+        Se a pessoa tinha acabado de clicar, o novo já nasce na tela; senão, nasce escondido."""
         self.hidden_at = time.monotonic()
-        if not self.stop.is_set() and time.monotonic() - self.popup_started > 60:
-            timer = threading.Timer(10, self.warm)
+        if self.stop.is_set():
+            return
+        now = time.monotonic()
+        self.popup_restarts = [t for t in self.popup_restarts if now - t < 300] + [now]
+        if len(self.popup_restarts) > 4:
+            return  # caindo em série: para de insistir; o próximo clique abre do zero
+        if self.popup.wanted_visible:
+            self.show()
+        else:
+            timer = threading.Timer(3, self.warm)
             timer.daemon = True
             timer.start()
 

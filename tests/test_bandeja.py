@@ -29,6 +29,15 @@ for line in sys.stdin:
         break
 """
 
+# Popup cujo motor morreu: ao receber o clique, avisa e sai.
+DEAD = r"""
+import os, sys
+for line in sys.stdin:
+    if line.startswith("show:"):
+        os.write(1, b"dead" + bytes([10]))
+        os._exit(3)
+"""
+
 
 def wait_for(check, seconds=10):
     end = time.monotonic() + seconds
@@ -66,6 +75,8 @@ class BandejaTest(unittest.TestCase):
         self.assertEqual(casa_janela.parse_message("open:cameras:cam1"), ("open", "cameras:cam1"))
         self.assertEqual(casa_janela.parse_message("shown\n"),("shown", ""))
         self.assertEqual(casa_janela.parse_message("hidden"), ("hidden", ""))
+        self.assertEqual(casa_janela.parse_message("pid:4242"), ("pid", "4242"))
+        self.assertIsNone(casa_janela.parse_message("pid:abc"))
         for ruim in ("tab:", "x:y", "", "lixo", "hidden:x"):
             self.assertIsNone(casa_janela.parse_message(ruim))
 
@@ -124,6 +135,24 @@ class BandejaTest(unittest.TestCase):
         self.assertTrue(janela.visible())
         janela.warm("luzes")  # já existe: não abre outro
         janela.stop()
+
+    def test_popup_que_morre_no_clique_avisa_que_era_para_estar_na_tela(self):
+        exited = threading.Event()
+        janela = casa_janela.Janela("popup", "http://x", lambda tab: None, lambda alvo: None, lambda proc: exited.set(),
+                                    command=[sys.executable, "-c", DEAD], resident=True)
+        janela.warm("luzes")
+        janela.show("clima")
+        self.assertTrue(exited.wait(10))
+        self.assertTrue(janela.wanted_visible)  # a bandeja reabre já na tela
+        self.assertFalse(janela.alive())
+
+    def test_popup_que_morre_escondido_nao_pede_tela(self):
+        exited = threading.Event()
+        janela = casa_janela.Janela("popup", "http://x", lambda tab: None, lambda alvo: None, lambda proc: exited.set(),
+                                    command=[sys.executable, "-c", "import sys; sys.exit(3)"], resident=True)
+        janela.warm("luzes")
+        self.assertTrue(exited.wait(10))
+        self.assertFalse(janela.wanted_visible)
 
 
 if __name__ == "__main__":

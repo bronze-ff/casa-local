@@ -5,14 +5,15 @@ URL ALVO [--oculta]`).
 
 - O popup fica PRONTO E ESCONDIDO entre os cliques (residente). Abrir o WebView2 do zero leva de 3 a 8 s
   (medido em 09/12/2026); mostrar uma janela já pronta é instantâneo. Escondido, o painel pausa as leituras
-  (visibilitychange) e o WebView2 é suspenso, então não gasta CPU nem rede, e a memória fica ociosa.
+  (visibilitychange), então não gasta CPU nem rede. Se o motor (msedgewebview2) cair, a janela sai com `dead`
+  e a bandeja abre outra.
 - O alerta nasce quando há movimento e sai ao sumir.
 
 Conversa com a bandeja por linhas de texto:
 - bandeja -> janela (stdin): `show:<alvo>` mostra o popup no alvo; `hide` esconde (o alerta fecha);
   `quit` fecha de vez; qualquer outra linha é o novo alvo (location.hash) da janela aberta;
 - janela -> bandeja (stdout): `tab:<aba>` ao esconder o popup; `shown`/`hidden` quando o popup aparece e
-  some; `open:<alvo>` quando o alerta pede o painel.
+  some; `dead` antes de sair porque o motor caiu; `pid:<n>` ao nascer; `open:<alvo>` quando o alerta pede o painel.
 """
 import ctypes
 from ctypes import wintypes
@@ -44,8 +45,10 @@ def window_rect(kind, work, scale):
 
 def parse_message(line):
     kind, _, value = line.strip().partition(":")
-    if kind in {"shown", "hidden"} and not value:
+    if kind in {"shown", "hidden", "dead"} and not value:
         return kind, ""
+    if kind == "pid":
+        return (kind, value) if value.isdigit() else None
     return (kind, value) if kind in {"tab", "open"} and value else None
 
 
@@ -62,6 +65,8 @@ class Janela:
         self.command = command or [sys.executable, os.path.abspath(__file__)]
         self.resident = resident
         self.proc, self.closing, self.showing = None, False, False
+        self.wanted_visible = False  # ao sair: a janela estava (ou ia ficar) na tela?
+        self.window_pid = None  # o pythonw do venv é um lançador: a janela mora num processo filho, que avisa o PID
         self.lock = threading.Lock()
 
     def alive(self):
@@ -103,7 +108,7 @@ class Janela:
         """Mostra a janela no alvo (abre o processo se preciso)."""
         if self.resident:
             if self.alive():
-                allow_foreground(self.proc.pid)  # o processo já existe: passa a ele o direito de pegar o foco
+                allow_foreground(self.window_pid or self.proc.pid)  # passa à janela o direito de pegar o foco
             if self.send("show:" + target):
                 self.showing = True
                 return
@@ -133,11 +138,15 @@ class Janela:
             if not message:
                 continue
             kind, value = message
-            if kind == "shown":
+            if kind == "pid":
+                self.window_pid = int(value)
+            elif kind == "shown":
                 self.showing = True
             elif kind == "hidden":
                 self.showing = False
                 self.on_hidden()
+            elif kind == "dead":
+                pass  # o motor caiu; a saída do processo chega logo abaixo
             elif kind == "tab":
                 if not self.resident:
                     self.closing = True  # a janela está saindo
@@ -147,7 +156,7 @@ class Janela:
                     self.closing = True
                 self.on_open(value)
         proc.wait()
-        self.showing = False
+        self.wanted_visible, self.showing, self.window_pid = self.showing, False, None
         self.on_exit(proc)
 
 
@@ -205,7 +214,8 @@ def main(kind, url, target, *flags):
 
     def set_view_visible(visible):
         """Avisa o navegador de dentro. O Form.Hide do pywebview não avisa: sem isto a página escondida continua
-        'visible' (segue lendo o servidor) e o WebView2 recusa dormir. Precisa vir ANTES de esconder a janela."""
+        'visible' e segue lendo o servidor. Precisa vir ANTES de esconder a janela.
+        (Não suspendemos o WebView2: em 09/12 o TrySuspend/Resume derrubou o motor ao reabrir, e não poupava memória.)"""
         def run():
             try:
                 window.native.browser.webview.Visible = visible
@@ -216,39 +226,32 @@ def main(kind, url, target, *flags):
         except Exception:
             pass
 
-    def suspend():
-        """Escondido: pede ao WebView2 para dormir e soltar memória (volta sozinho ao aparecer)."""
-        def run():
-            if state["visible"]:
-                return  # reapareceu nesse meio-tempo
-            try:
-                from Microsoft.Web.WebView2.Core import CoreWebView2MemoryUsageTargetLevel
-                core().MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low
-            except Exception:
-                pass
-            try:
-                if not core().IsSuspended:
-                    core().TrySuspendAsync()
-            except Exception:
-                pass
+    def engine_alive():
+        """O processo do motor (msedgewebview2) ainda existe? Se morreu, a janela só mostraria o fundo cinza."""
+        pid = state.get("engine_pid")
+        if not pid:
+            return True  # ainda não carregou: não dá para saber, deixa seguir
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+        if not handle:
+            return False
+        try:
+            return kernel32.WaitForSingleObject(handle, 0) == 0x102  # WAIT_TIMEOUT: segue rodando
+        finally:
+            kernel32.CloseHandle(handle)
 
-        def later():
-            time.sleep(1)  # deixa a página tratar o visibilitychange (pausa as leituras) antes de dormir
-            try:
-                on_ui(run)
-            except Exception:
-                pass
-        threading.Thread(target=later, daemon=True).start()
+    def engine_died(*_):
+        """O motor caiu: sai do processo. A bandeja percebe e abre outro (já na tela, se era para estar)."""
+        emit("dead")
+        state["closing"] = True
+        os._exit(3)
 
-    def resume():
+    def watch_engine():
+        """Guarda o PID do motor e escuta as quedas dele."""
         def run():
             try:
-                from Microsoft.Web.WebView2.Core import CoreWebView2MemoryUsageTargetLevel
-                core().MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal
-            except Exception:
-                pass
-            try:
-                core().Resume()
+                state["engine_pid"] = int(core().BrowserProcessId)
+                core().ProcessFailed += engine_died
             except Exception:
                 pass
         try:
@@ -269,11 +272,18 @@ def main(kind, url, target, *flags):
 
     def focus(hwnd):
         user32.SetForegroundWindow(hwnd)
-        if user32.GetForegroundWindow() != hwnd:
-            # O Windows às vezes nega o foco a um processo em segundo plano; um Alt "fantasma" libera.
-            user32.keybd_event(0x12, 0, 0, 0)
-            user32.keybd_event(0x12, 0, 2, 0)
-            user32.SetForegroundWindow(hwnd)
+        foreground = user32.GetForegroundWindow()
+        if foreground and foreground != hwnd:
+            # O Windows às vezes nega o foco a um processo em segundo plano. Liga por um instante a fila de
+            # entrada da janela da frente à nossa (sem apertar teclas: um Alt falso acendia o foco do teclado na página).
+            theirs = user32.GetWindowThreadProcessId(foreground, None)
+            ours = user32.GetWindowThreadProcessId(hwnd, None)
+            if theirs and ours and user32.AttachThreadInput(theirs, ours, True):
+                try:
+                    user32.BringWindowToTop(hwnd)
+                    user32.SetForegroundWindow(hwnd)
+                finally:
+                    user32.AttachThreadInput(theirs, ours, False)
 
     def finish():
         """Popup: esconde e volta a esperar. Alerta: fecha."""
@@ -289,7 +299,6 @@ def main(kind, url, target, *flags):
                 set_view_visible(False)
                 window.hide()
                 emit("hidden")
-                suspend()
                 return
             state["closing"] = True
         try:
@@ -309,15 +318,23 @@ def main(kind, url, target, *flags):
         with ui_lock:
             if state["closing"]:
                 return
-            resume()
+            if not engine_alive():
+                engine_died()
             stale = time.monotonic() - state["hidden_at"] > RELOAD_AFTER
-            try:
-                if stale:
-                    window.load_url(f"{url}/?tray=1#{alvo}")
-                else:
-                    window.evaluate_js(f"location.hash = {json.dumps(alvo)}")
-            except Exception:
-                pass
+            answered = threading.Event()
+
+            def go():
+                try:
+                    if stale:
+                        window.load_url(f"{url}/?tray=1#{alvo}")
+                    else:
+                        window.evaluate_js(f"location.hash = {json.dumps(alvo)}")
+                except Exception:
+                    pass
+                answered.set()
+            threading.Thread(target=go, daemon=True).start()
+            if not answered.wait(3):
+                engine_died()  # a página não respondeu: melhor abrir uma janela nova que mostrar o cinza
             w, h, left, top = geometry()  # a barra de tarefas ou a escala podem ter mudado
             window.resize(w, h)
             window.move(left, top)
@@ -377,8 +394,8 @@ def main(kind, url, target, *flags):
     def on_loaded():
         if not alert:
             window.evaluate_js("window.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) window.pywebview && window.pywebview.api.hide(); })")
-            if hidden and not state["visible"]:
-                suspend()
+            if not state.get("engine_pid"):
+                watch_engine()
 
     def watch_focus():
         """Esconde o popup quando outra janela recebe o foco (só depois de ele ter tido o foco)."""
@@ -405,6 +422,7 @@ def main(kind, url, target, *flags):
                 navigate(line)
         quit_window() if resident else finish()  # "quit"/"hide" ou a bandeja saiu (stdin fechou)
 
+    emit(f"pid:{os.getpid()}")
     query = "?tray=1&alerta=1" if alert else "?tray=1"
     window = webview.create_window(
         "Casa · Alerta" if alert else "Casa Local", f"{url}/{query}#{target}", js_api=Api(), width=width, height=height, x=x, y=y,
