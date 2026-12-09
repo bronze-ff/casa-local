@@ -1,7 +1,8 @@
-"""Janelas da bandeja: geometria, mensagens e o subprocesso que nasce no clique e sai ao esconder."""
+"""Janelas da bandeja: geometria, mensagens, o popup que fica pronto e escondido e o alerta que nasce e sai."""
 from pathlib import Path
 import sys
 import threading
+import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tray"))
@@ -15,6 +16,27 @@ for line in sys.stdin:
         os.write(1, b"tab:clima\n")
         break
 """
+
+RESIDENT = r"""
+import os, sys
+for line in sys.stdin:
+    line = line.strip()
+    if line.startswith("show:"):
+        os.write(1, b"shown\n")
+    elif line == "hide":
+        os.write(1, b"tab:clima\nhidden\n")
+    elif line == "quit":
+        break
+"""
+
+
+def wait_for(check, seconds=10):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if check():
+            return True
+        time.sleep(0.02)
+    return False
 
 
 class BandejaTest(unittest.TestCase):
@@ -42,7 +64,9 @@ class BandejaTest(unittest.TestCase):
     def test_mensagens_da_janela(self):
         self.assertEqual(casa_janela.parse_message("tab:clima\n"), ("tab", "clima"))
         self.assertEqual(casa_janela.parse_message("open:cameras:cam1"), ("open", "cameras:cam1"))
-        for ruim in ("tab:", "x:y", "", "lixo"):
+        self.assertEqual(casa_janela.parse_message("shown\n"),("shown", ""))
+        self.assertEqual(casa_janela.parse_message("hidden"), ("hidden", ""))
+        for ruim in ("tab:", "x:y", "", "lixo", "hidden:x"):
             self.assertIsNone(casa_janela.parse_message(ruim))
 
     def test_processo_sai_ao_esconder_e_devolve_a_aba(self):
@@ -69,6 +93,36 @@ class BandejaTest(unittest.TestCase):
         self.assertFalse(janela.send("luzes"))
         janela.start("luzes")
         self.assertTrue(janela.alive())
+        janela.stop()
+
+    def test_popup_fica_pronto_escondido_e_so_aparece_e_some(self):
+        tabs, hidden, exited = [], [], threading.Event()
+        janela = casa_janela.Janela("popup", "http://x", tabs.append, lambda alvo: None, lambda proc: exited.set(),
+                                    command=[sys.executable, "-c", RESIDENT], resident=True, on_hidden=lambda: hidden.append(1))
+        janela.warm("luzes")
+        self.assertTrue(janela.alive())
+        self.assertFalse(janela.visible())  # pronto, mas fora da tela
+        proc = janela.proc
+        janela.show("clima")
+        self.assertTrue(janela.visible())
+        janela.hide()
+        self.assertTrue(wait_for(lambda: hidden))
+        self.assertFalse(janela.visible())
+        self.assertIs(janela.proc, proc)  # o mesmo processo: nada foi reaberto
+        self.assertEqual(tabs, ["clima"])
+        janela.show("luzes")
+        self.assertTrue(wait_for(janela.visible))
+        self.assertIs(janela.proc, proc)
+        janela.stop()
+        self.assertTrue(exited.wait(10))
+        self.assertFalse(janela.alive())
+
+    def test_popup_sem_processo_abre_na_hora_do_clique(self):
+        janela = casa_janela.Janela("popup", "http://x", lambda tab: None, lambda alvo: None, lambda proc: None,
+                                    command=[sys.executable, "-c", RESIDENT], resident=True)
+        janela.show("luzes")
+        self.assertTrue(janela.visible())
+        janela.warm("luzes")  # já existe: não abre outro
         janela.stop()
 
 

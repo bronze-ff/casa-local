@@ -187,8 +187,10 @@ class Tray:
         self.state = {"server": "?", "cameras": "?", "location": "Verificando…", "health": None, "alerts": 0}
         self.seen = {"location": None, "motion": None, "health": {}}
         self.last_health = 0.0
-        # Popup e alerta são subprocessos que nascem no clique e saem ao esconder (o WebView2 não fica residente).
-        self.popup = Janela("popup", self.url, self.remember_tab, self.show, self.popup_closed)
+        # Popup e alerta são subprocessos. O popup fica pronto e escondido entre os cliques (abrir o WebView2 do
+        # zero levava 3–8 s); o alerta nasce no movimento e sai ao sumir.
+        self.popup = Janela("popup", self.url, self.remember_tab, self.show, self.popup_exited, resident=True, on_hidden=self.popup_hidden)
+        self.popup_started = 0.0
         self.alert = Janela("alerta", self.url, lambda tab: None, self.show, lambda proc: None)
         self.device_id, self.device_name = device_identity(), default_name(services)
         self.rule, self.busy, self.held = None, False, {}  # held: câmera -> movimentos segurados
@@ -314,7 +316,7 @@ class Tray:
         # Sem histórico (instalação nova, ou o servidor não respondeu): um exemplo, sem foto.
         sample = events[0] if events else {"camera": (self.cameras[0]["id"] if self.cameras else "cam1"), "id": "", "start": time.time() - 120}
         self.hide()
-        while self.popup.alive():  # o alerta não abre com o painel aberto
+        while self.popup.visible():  # o alerta não abre com o painel aberto
             time.sleep(0.1)
         self.show_alert(sample)
 
@@ -379,7 +381,7 @@ class Tray:
 
     # ---- painel ----
     def toggle(self):
-        if self.popup.alive() or time.monotonic() - self.hidden_at < 0.6:
+        if self.popup.visible() or time.monotonic() - self.hidden_at < 0.6:
             self.hide()
         else:
             self.show()
@@ -390,17 +392,32 @@ class Tray:
         if target and target.split(":")[0] in TABS:
             self.tab = target.split(":")[0]
         target = target if target and target.split(":")[0] in TABS else self.tab
-        if not self.popup.send(target):
-            self.popup.start(target)
+        if not self.popup.alive():
+            self.popup_started = time.monotonic()
+        self.popup.show(target)
 
     def hide(self):
-        self.popup.stop()
+        self.popup.hide()
+
+    def warm(self):
+        """Deixa o popup pronto e escondido para o próximo clique ser instantâneo."""
+        if not self.stop.is_set() and not self.popup.alive():
+            self.popup_started = time.monotonic()
+            self.popup.warm(self.tab)
 
     def remember_tab(self, tab):
         self.tab = tab if tab in TABS else self.tab
 
-    def popup_closed(self, proc):
+    def popup_hidden(self):
         self.hidden_at = time.monotonic()
+
+    def popup_exited(self, proc):
+        """O processo do popup saiu (Sair, ou caiu): prepara outro, se ele não estava caindo logo ao nascer."""
+        self.hidden_at = time.monotonic()
+        if not self.stop.is_set() and time.monotonic() - self.popup_started > 60:
+            timer = threading.Timer(10, self.warm)
+            timer.daemon = True
+            timer.start()
 
     def restart(self):
         script = self.services / "scripts" / "reiniciar-inicio.ps1"
@@ -481,7 +498,7 @@ class Tray:
     # ---- alerta com foto ----
     def show_alert(self, event):
         """Janela de alerta acima do relógio com a foto do movimento; some sozinha em 25 s."""
-        if self.popup.alive():
+        if self.popup.visible():
             return  # painel aberto: a pessoa já está olhando
         target = "alerta:%s:%s:%d" % (event["camera"], event["id"], int(event["start"]))
         if not self.alert.send(target):
@@ -570,6 +587,9 @@ class Tray:
         self.icon.run_detached()
         threading.Thread(target=self.poll, daemon=True).start()
         threading.Thread(target=self.hotkey, daemon=True).start()
+        warm = threading.Timer(20, self.warm)  # depois do login assentar
+        warm.daemon = True
+        warm.start()
         # O Windows registra o ícone em NotifyIconSettings com atraso; tenta fixá-lo nos primeiros minutos.
         for _ in range(12):
             pin_icons()
