@@ -31,6 +31,11 @@ def build(existing, site=None):
     ac_schema = dict(existing.get("ar-quarto", {}).get("schema", {}))
     for logical_id, schema in (("tv-quarto", tv_schema), ("ar-quarto", ac_schema)):
         config[logical_id] = {**ir_hub, "localKey": hub_key, "adapter": "ir", "schema": schema}
+        previous = existing.get(logical_id, {})
+        # A troca de IP ou chave não muda a calibração do mesmo emissor e controle.
+        if previous.get("adapter") == "ir" and all(previous.get(key) == ir_hub.get(key) for key in ("providerId", "controlType")):
+            if "frameFix" in previous:
+                config[logical_id]["frameFix"] = previous["frameFix"]
     return config
 
 

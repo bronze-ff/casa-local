@@ -1,16 +1,16 @@
 # Descoberta na rede da casa
 
-Coleta de 15/10/2026, feita pelo PC de casa (`<PC-DE-CASA>`, <IP_PC_CASA>) via Tailscale + SSH. Nenhum comando foi enviado aos aparelhos. Os dados vieram de ping, tabela ARP, teste de porta TCP 6668 e escuta dos broadcasts UDP de descoberta Tuya (porta 6667), decifrados com a chave pública fixa do protocolo. Uma regra temporária de firewall (UDP 6666/6667/7000, apenas sub-rede local) foi aberta durante a escuta e removida em seguida.
+Coleta de 15/10/2026, feita pelo PC de casa (`desktop-daa9sqh`, 192.168.15.16) via Tailscale + SSH. Nenhum comando foi enviado aos aparelhos. Os dados vieram de ping, tabela ARP, teste de porta TCP 6668 e escuta dos broadcasts UDP de descoberta Tuya (porta 6667), decifrados com a chave pública fixa do protocolo. Uma regra temporária de firewall (UDP 6666/6667/7000, apenas sub-rede local) foi aberta durante a escuta e removida em seguida.
 
-Rede: <REDE_LOCAL>/24, gateway <IP_ROTEADOR>.
+Rede: 192.168.15.0/24, gateway 192.168.15.1.
 
 ## Aparelhos Tuya encontrados
 
 | IP | MAC | ID do aparelho (`gwId`) | Protocolo | `productKey` |
 |---|---|---|---|---|
-| <IP_CENTRAL_IR> | xx:xx:xx:xx:xx:xx | `<ID_CENTRAL_IR>` | 3.3 | `<PRODUCT_KEY>` |
-| <IP_LAMPADA_QUARTO> | xx:xx:xx:xx:xx:xx | `<ID_LAMPADA_QUARTO>` | 3.3 | `<PRODUCT_KEY>` |
-| <IP_LAMPADA_BANHEIRO> | xx:xx:xx:xx:xx:xx | `<ID_LAMPADA_BANHEIRO>` | 3.5 | `<PRODUCT_KEY>` |
+| 192.168.15.65 | 40-f5-20-1f-9a-6e | `8700404140f5201f9a6e` | 3.3 | `keyf9fsmuufeywsr` |
+| 192.168.15.73 | d4-a6-51-1a-05-82 | `ebd9c6883884764e02jsy1` | 3.3 | `keytg5kq8gvkv9dh` |
+| 192.168.15.74 | 3c-0b-59-87-5c-97 | `eb4d662a5214d8f5c66afu` | 3.5 | `key8u54q9dtru5jw` |
 
 Os três têm a porta TCP 6668 aberta. Os `productKey` são diferentes entre si, então nenhum par é obrigatoriamente o mesmo modelo.
 
@@ -20,15 +20,15 @@ O proprietário enviou as telas de "Informações do dispositivo" dos apps; os I
 
 | IP | Aparelho | Origem da identificação |
 |---|---|---|
-| <IP_CENTRAL_IR> | Central de Infravermelho (Geonav Home) | Tela em PT do mesmo app da central; ID virtual `<ID_CENTRAL_IR>` |
-| <IP_LAMPADA_QUARTO> | Lâmpada do quarto (`quarto-luz`, Izy Smart) | ID virtual `<ID_LAMPADA_QUARTO>` |
-| <IP_LAMPADA_BANHEIRO> | Lâmpada do banheiro (`banheiro-luz`, Izy Smart) | ID virtual `<ID_LAMPADA_BANHEIRO>`; informado pelo proprietário |
+| 192.168.15.65 | Central de Infravermelho (Geonav Home) | Tela em PT do mesmo app da central; ID virtual `8700404140f5201f9a6e` |
+| 192.168.15.73 | Lâmpada do quarto (`quarto-luz`, Izy Smart) | ID virtual `ebd9c6883884764e02jsy1` |
+| 192.168.15.74 | Lâmpada do banheiro (`banheiro-luz`, Izy Smart) | ID virtual `eb4d662a5214d8f5c66afu`; informado pelo proprietário |
 
-A do quarto foi deduzida por exclusão: o proprietário informou o final do ID da lâmpada do banheiro.
+A do quarto foi deduzida por exclusão: o proprietário informou que a do banheiro termina em `6afu`.
 
 ## Outros aparelhos relevantes
 
-- <IP_DVR>: DVR Intelbras (portas 80, 554 RTSP, 37777). Ver [CAMERAS.md](CAMERAS.md).
+- 192.168.15.9: DVR Intelbras (portas 80, 554 RTSP, 37777). Ver [CAMERAS.md](CAMERAS.md).
 - PC de casa já tem Python 3.12 e tinytuya 1.20.0 instalados (`%LOCALAPPDATA%\Programs\Python\Python312`) para o `tinytuya wizard`.
 
 ## Ainda não confirmado

@@ -1,0 +1,99 @@
+@import '@fontsource/urbanist/400.css';
+@import '@fontsource/urbanist/500.css';
+@import '@fontsource/urbanist/600.css';
+@import '@fontsource/urbanist/700.css';
+/* Tokens do painel: "Vidro". Cinza quente de estúdio com painéis de vidro fosco, tinta clara e um único acento branco
+   (seleção = pílula branca com texto escuro). Escuro é o mundo de referência; claro ("névoa") usa os MESMOS nomes.
+   Os tokens hexadecimais são as superfícies opacas equivalentes ao vidro e é sobre eles que o contraste é conferido
+   (texto ≥ 4,5:1; borda de controle --ctl ≥ 3:1; --line só separa) em theme.test.mjs. Os tokens --glass* são o que de fato
+   pinta cartões e barras, translúcidos sobre o fundo --page. */
+:root {
+  --font: "Urbanist", ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+  --r-s: 12px; --r-m: 16px; --r-l: 24px; --r-xl: 30px; --r-pill: 999px;
+  --hit: 44px;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --blur: 26px;
+
+  --bg: #E4E4E1; --sf: #F0F0EE; --sf2: #D8D8D4;
+  --line: #C4C4C0; --ctl: #737370;
+  --ink: #1D1D1C; --mut: #545451;
+  --acc: #262625; --acc-ink: #FFFFFF; --acc-soft: #CFCFCB;
+  --info: #1C5F7A; --info-soft: #D8E8EF;
+  --ok: #2A6334; --ok-soft: #DDEBDD;
+  --warn: #7A4E00; --warn-soft: #F3E5C6;
+  --div: #63389A; --div-soft: #E9E0F3;
+  --err: #A8231B; --err-soft: #F7DAD6;
+  --sim: #52524F; --sim-soft: #E0E0DC;
+  --focus: #1F5E99;
+  --glow: #F3B55A;
+  --glass: rgba(255, 255, 255, .58);
+  --glass-2: rgba(255, 255, 255, .78);
+  --glass-in: rgba(30, 30, 28, .05);
+  --glass-line: rgba(30, 30, 28, .10);
+  --glass-hi: rgba(255, 255, 255, .85);
+  --sh: 0 1px 2px rgba(30, 30, 28, .06), 0 10px 30px rgba(30, 30, 28, .08);
+  --sh-up: 0 2px 6px rgba(30, 30, 28, .08), 0 18px 44px rgba(30, 30, 28, .14);
+  --page:
+    radial-gradient(60% 50% at 18% 12%, rgba(255, 255, 255, .85), transparent 70%),
+    radial-gradient(50% 45% at 85% 20%, rgba(214, 205, 192, .55), transparent 70%),
+    radial-gradient(70% 60% at 70% 95%, rgba(190, 190, 184, .65), transparent 70%),
+    linear-gradient(160deg, #EDEDEA 0%, #DCDCD8 100%);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="claro"]) { /* escuro por preferência do sistema */
+    --bg: #2E2E2D; --sf: #3A3A39; --sf2: #454544;
+    --line: #5A5A58; --ctl: #959592;
+    --ink: #F5F5F3; --mut: #BCBCB8;
+    --acc: #F5F5F3; --acc-ink: #262625; --acc-soft: #4E4E4C;
+    --info: #A6D4EA; --info-soft: #22343D;
+    --ok: #9FE0B4; --ok-soft: #24382B;
+    --warn: #EECB7E; --warn-soft: #3D3420;
+    --div: #D2B8F4; --div-soft: #352C45;
+    --err: #FFA294; --err-soft: #4A2A26;
+    --sim: #C8C8C4; --sim-soft: #3E3E3C;
+    --focus: #B0D8FF;
+    --glow: #F3B55A;
+    --glass: rgba(255, 255, 255, .075);
+    --glass-2: rgba(255, 255, 255, .13);
+    --glass-in: rgba(0, 0, 0, .16);
+    --glass-line: rgba(255, 255, 255, .13);
+    --glass-hi: rgba(255, 255, 255, .20);
+    --sh: 0 1px 2px rgba(0, 0, 0, .22), 0 12px 32px rgba(0, 0, 0, .22);
+    --sh-up: 0 2px 6px rgba(0, 0, 0, .28), 0 20px 48px rgba(0, 0, 0, .32);
+    --page:
+      radial-gradient(55% 45% at 22% 8%, rgba(140, 138, 132, .55), transparent 70%),
+      radial-gradient(45% 40% at 88% 18%, rgba(120, 112, 100, .45), transparent 70%),
+      radial-gradient(70% 55% at 60% 100%, rgba(98, 98, 94, .60), transparent 70%),
+      linear-gradient(165deg, #4A4A48 0%, #343433 55%, #2A2A29 100%);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="escuro"] {
+  --bg: #2E2E2D; --sf: #3A3A39; --sf2: #454544;
+  --line: #5A5A58; --ctl: #959592;
+  --ink: #F5F5F3; --mut: #BCBCB8;
+  --acc: #F5F5F3; --acc-ink: #262625; --acc-soft: #4E4E4C;
+  --info: #A6D4EA; --info-soft: #22343D;
+  --ok: #9FE0B4; --ok-soft: #24382B;
+  --warn: #EECB7E; --warn-soft: #3D3420;
+  --div: #D2B8F4; --div-soft: #352C45;
+  --err: #FFA294; --err-soft: #4A2A26;
+  --sim: #C8C8C4; --sim-soft: #3E3E3C;
+  --focus: #B0D8FF;
+  --glow: #F3B55A;
+  --glass: rgba(255, 255, 255, .075);
+  --glass-2: rgba(255, 255, 255, .13);
+  --glass-in: rgba(0, 0, 0, .16);
+  --glass-line: rgba(255, 255, 255, .13);
+  --glass-hi: rgba(255, 255, 255, .20);
+  --sh: 0 1px 2px rgba(0, 0, 0, .22), 0 12px 32px rgba(0, 0, 0, .22);
+  --sh-up: 0 2px 6px rgba(0, 0, 0, .28), 0 20px 48px rgba(0, 0, 0, .32);
+  --page:
+    radial-gradient(55% 45% at 22% 8%, rgba(140, 138, 132, .55), transparent 70%),
+    radial-gradient(45% 40% at 88% 18%, rgba(120, 112, 100, .45), transparent 70%),
+    radial-gradient(70% 55% at 60% 100%, rgba(98, 98, 94, .60), transparent 70%),
+    linear-gradient(165deg, #4A4A48 0%, #343433 55%, #2A2A29 100%);
+  color-scheme: dark;
+}

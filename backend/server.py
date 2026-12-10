@@ -1,6 +1,7 @@
 """Private HTTP boundary and allowlisted built-asset serving."""
 import argparse
 from collections import defaultdict, deque
+import gzip
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
@@ -16,16 +17,21 @@ import time
 from urllib.parse import unquote, urlsplit
 
 from .app import CasaApp
-from .cameras import LIVE_SECONDS, CameraBridge
+from .cameras import IDS as CAMERA_IDS, LIVE_SECONDS, CameraBridge
 from .config import ROOT, private_ip
 from .energy import AcUsage
 from .health import Backups, report as health_report
 from .location import LocationStore
-from .motion import MotionWatcher
+from .motion import MotionWatcher, dvr_source
+from .network import Network
 from .replay import WINDOW as REPLAY_WINDOW, Replays
 from .routines import Routines
+from .alert_devices import AlertDevices
+from .homelab import Homelab
+from .notify import Notifier
+from .shortcuts import Shortcuts
 from .samsung_tv import SamsungTVs
-from .models import AppError, VERSION
+from .models import AppError, VERSION, command_context
 
 MAX_BODY = 16384
 CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'{ws}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
@@ -63,7 +69,7 @@ class CasaServer(ThreadingHTTPServer):
 
     def __init__(self, address, app, dist_dir=None, allowed_hosts=None, cameras=None, location=None):
         self.app = app
-        self.cameras = cameras or CameraBridge()
+        self.cameras = cameras or CameraBridge(preview=app.mode != "local")
         # Na prévia nada físico acontece e nada real muda: os serviços da Central e a localização
         # usam .data/previa (rotinas, gasto, movimento, TVs, lugares), as rotinas não executam, o ar
         # simulado não conta no gasto e as TVs recusam comandos, pareamento e varredura.
@@ -71,14 +77,26 @@ class CasaServer(ThreadingHTTPServer):
         store = app.data_dir if local else app.data_dir / "previa"
         self.location = location or LocationStore(store)
         self.started = time.time()
-        self.routines = Routines(app, store)
+        places = lambda: [p["id"] for p in self.location.config.get("places", [])] if self.location.config else None
+        people = lambda: [p["id"] for p in self.location.config.get("people", [])] if self.location.config else []
+        self.routines = Routines(app, store, places=places, people=people)
+        self.location.listeners.append(self.routines.on_place)
+        self.alerts = AlertDevices(store, cameras=lambda: CAMERA_IDS)
+        self.homelab = Homelab(store, enabled=local)
+        self.shortcuts = Shortcuts(store)
+        self.notifier = Notifier(store, host=lambda: self.homelab.host, presence=self.at_home)
         self.energy = AcUsage(store)
         if local:
             app.listeners.append(lambda device_id, state: self.energy.observe(state.get("power")) if device_id == "ar-quarto" else None)
         self.motion = MotionWatcher(self.cameras, store)
         self.tvs = SamsungTVs(store, preview=not local)
         self.replays = Replays(self.cameras, offset=lambda: self.motion.offset)
+        if local:
+            self.motion.listeners.append(lambda event, photo: self.notifier.on_motion(event, self.motion.notify, photo))
+            self.location.listeners.append(lambda event: self.notifier.on_location(event, {p["id"]: p["name"] for p in (self.location.config or {}).get("places", [])}))
+            self.routines.listeners.append(self.notifier.on_routine)
         self.backups = Backups(app.data_dir)
+        self.network = Network(store, hints=self.network_hints, notify=self.notifier.on_network, presence=self.notifier.on_network_presence)
         self.background = threading.Event()
         self.dist_dir = Path(dist_dir or ROOT / "dist").resolve()
         self.allowed_hosts = local_hosts(allowed_hosts)
@@ -91,23 +109,65 @@ class CasaServer(ThreadingHTTPServer):
     def start_background(self):
         """Serviços de fundo do PC de casa (não sobem nos testes): rotinas, DVR, TVs, backup."""
         if self.app.mode == "local":
+            self.cameras.start()
             self.routines.start()
             self.motion.start()
             self.tvs.start(self.background)
             self.backups.start(self.background)
+            self.homelab.start()
+            self.network.start(self.background)
+            self.notifier.start(health=lambda: health_report(self.app, self.cameras, self.motion, self.tvs, self.backups, self.started),
+                                lab=self.homelab.status)
 
     def server_close(self):
         self.background.set()
         self.routines.close()
         self.motion.close()
+        self.homelab.close()
+        self.notifier.close()
         self.replays.close_all()
         self.app.close()
         self.cameras.close()
         super().server_close()
 
+    def network_hints(self):
+        """Nomes dos aparelhos que a Casa já conhece, pelo IP (lâmpadas, central IR, DVR)."""
+        names = {}
+        for device in self.app.devices:
+            ip = (self.app.config.get(device["id"]) or {}).get("ip")
+            if isinstance(ip, str):
+                names.setdefault(ip, []).append(device["name"])
+        hints = {ip: found[0] if len(found) == 1 else "Central infravermelho (" + ", ".join(found) + ")" for ip, found in names.items()}
+        with self.tvs.lock:
+            for tv in self.tvs.tvs.values():
+                if isinstance(tv.get("ip"), str):
+                    hints.setdefault(tv["ip"], tv.get("label") or tv.get("model") or "TV Samsung")
+        try:
+            source = dvr_source()
+            if source:
+                hints.setdefault(source[0].split(":")[0], "DVR das câmeras")
+        except Exception:
+            pass
+        return hints
+
+    def at_home(self):
+        """Modo ausente: alguém num lugar "Casa" (True), todos fora (False) ou sem saber (None)."""
+        return self.location.presence()
+
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
-            request.close()
+            body = b'{"error":"Servidor ocupado. Tente novamente mais tarde.","code":"server_busy"}'
+            response = (b"HTTP/1.0 503 Service Unavailable\r\n"
+                        b"Content-Type: application/json; charset=utf-8\r\n"
+                        b"Retry-After: 1\r\nConnection: close\r\n"
+                        + f"Content-Length: {len(body)}\r\n\r\n".encode("ascii") + body)
+            try:
+                request.settimeout(0.2)
+                request.sendall(response)
+            except OSError:
+                pass
+            finally:
+                request.close()
             return
         try:
             super().process_request(request, client_address)
@@ -151,7 +211,10 @@ class CasaHandler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-        self.send_header("Cache-Control", "no-store")
+        # Só os arquivos com hash no nome (/assets/*) ficam em cache; página, sw.js e API, nunca.
+        self.send_header("Cache-Control", getattr(self, "cache_control", None) or "no-store")
+        if getattr(self, "command_context", None) is not None:
+            self.send_header("X-Request-Id", self.command_context.request_id)
         super().end_headers()
 
     def json_response(self, status, data):
@@ -163,7 +226,7 @@ class CasaHandler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(encoded)
 
-    def guard(self, mutation=False, phone=False):
+    def guard(self, mutation=False, phone=False, path=None):
         if not private_ip(self.client_address[0]):
             raise AppError("Acesso restrito à rede privada.", 403, "private_network_only")
         hosts = self.headers.get_all("Host", [])
@@ -199,7 +262,9 @@ class CasaHandler(BaseHTTPRequestHandler):
             raise AppError("Solicitação de outro site bloqueada.", 403, "cross_site")
         if mutation:
             tokens = self.headers.get_all("X-Casa-Token", [])
-            if len(tokens) != 1 or not hmac.compare_digest(tokens[0], self.server.app.csrf_token):
+            # Atalhos da Siri usam a chave própria (só nas rotas de ação) no lugar do token da sessão.
+            shortcut = path is not None and self.server.shortcuts.allows(path, self.headers)
+            if not shortcut and (len(tokens) != 1 or not hmac.compare_digest(tokens[0], self.server.app.csrf_token)):
                 raise AppError("Recarregue o painel para atualizar a sessão local.", 403, "invalid_token")
             instant = time.monotonic()
             with self.server.rate_lock:
@@ -296,29 +361,72 @@ class CasaHandler(BaseHTTPRequestHandler):
             if urlsplit(self.path).path == "/owntracks":
                 self.receive_owntracks()
                 return
-            self.guard(mutation)
+            self.guard(mutation, path=urlsplit(self.path).path)
             target = urlsplit(self.path)
             path = target.path
             # The page itself may carry ?tray=1 (tray popup); API routes never take a query string.
-            page_query = path in {"/", "/index.html"} and target.query == "tray=1" and not mutation
+            page_query = path in {"/", "/index.html"} and target.query in {"tray=1", "tray=1&alerta=1"} and not mutation
             if target.scheme or target.netloc or target.fragment or (target.query and not page_query):
                 raise AppError("Caminho inválido.", 404, "not_found")
             app = self.server.app
+            if app.mode != "local" and (path == "/api/cameras" or path.startswith(("/api/cameras/", "/api/replays/"))):
+                raise AppError("As câmeras só funcionam no modo local, no PC de casa.", 409, "preview_mode")
             if mutation:
-                body = self.read_json()
                 match = re.fullmatch(r"/api/devices/([a-z-]+)/commands", path)
-                scene = re.fullmatch(r"/api/scenes/([a-z-]+)/run", path)
+                if match:
+                    self.command_context = command_context(budget=app.command_budget)
+                body = self.read_json()
+                scene = re.fullmatch(r"/api/scenes/([a-z0-9-]{1,24})/run", path)
+                remove_mode = re.fullmatch(r"/api/modes/([a-z0-9-]{1,24})/remove", path)
+                alert_device = re.fullmatch(r"/api/alert-devices/([0-9a-f]{16})(/remove)?", path)
                 learn = re.fullmatch(r"/api/devices/(tv-quarto|ar-quarto)/learn", path)
                 remove_place = re.fullmatch(r"/api/location/places/([a-z0-9-]{1,24})/remove", path)
+                person_route = re.fullmatch(r"/api/location/people/([a-z0-9-]{1,24})(/remove)?", path)
                 remove_routine = re.fullmatch(r"/api/routines/([0-9a-f]{8})/remove", path)
                 tv = re.fullmatch(r"/api/tvs/([0-9a-f]{12})/(pair|command|label)", path)
                 replay = re.fullmatch(r"/api/cameras/(cam[0-9]{1,2})/replay", path)
                 replay_close = re.fullmatch(r"/api/replays/([0-9a-f]{12})/close", path)
+                network_device = re.fullmatch(r"/api/network/([0-9a-f]{12})(/remove)?", path)
                 location = self.server.location
                 if replay:
                     result = self.server.replays.open(replay[1], body)
                 elif replay_close and not body:
                     result = self.server.replays.close(replay_close[1])
+                elif path == "/api/modes":
+                    app.modes.save(body)
+                    result = {"state": app.snapshot()}
+                elif path == "/api/modes/order" and set(body) == {"ids"}:
+                    app.modes.reorder(body["ids"])
+                    result = {"state": app.snapshot()}
+                elif remove_mode and not body:
+                    used = [r["name"] for r in self.server.routines.status()["routines"] if r["action"] == {"type": "scene", "id": remove_mode[1]}]
+                    if used:
+                        raise AppError(f"Este modo é usado pela rotina {used[0]}. Troque a ação da rotina antes de apagar.", 409, "in_use")
+                    app.modes.remove(remove_mode[1])
+                    result = {"state": app.snapshot()}
+                elif path == "/api/homelab":
+                    result = self.server.homelab.set_mode(body)
+                elif path == "/api/notifications":
+                    result = self.server.notifier.configure(body)
+                elif path == "/api/notifications/test" and not body:
+                    result = self.server.notifier.test()
+                elif path == "/api/shortcuts/rotate" and not body:
+                    result = self.server.shortcuts.rotate()
+                elif path == "/api/network/scan" and not body:
+                    if app.mode != "local":
+                        raise AppError("A varredura só roda no PC de casa.", 409, "preview_mode")
+                    self.server.network.scan()
+                    result = self.server.network.status()
+                elif network_device and network_device[2] and not body:
+                    result = self.server.network.remove(network_device[1])
+                elif network_device and not network_device[2]:
+                    result = self.server.network.update(network_device[1], body)
+                elif path == "/api/alert-devices/hello":
+                    result = self.server.alerts.hello(body)
+                elif alert_device and alert_device[2] and not body:
+                    result = self.server.alerts.remove(alert_device[1])
+                elif alert_device and not alert_device[2]:
+                    result = self.server.alerts.update(alert_device[1], body)
                 elif path == "/api/routines":
                     result = self.server.routines.save(body)
                 elif remove_routine and not body:
@@ -332,8 +440,8 @@ class CasaHandler(BaseHTTPRequestHandler):
                         raise AppError(str(error)) from None
                 elif path == "/api/motion/notify":
                     result = self.server.motion.set_notify(body)
-                elif path == "/api/motion/seen" and not body:
-                    result = self.server.motion.mark_seen()
+                elif path == "/api/motion/seen":
+                    result = self.server.motion.mark_seen(body)
                 elif path == "/api/tvs/scan" and not body:
                     self.server.tvs.refresh(force=True)
                     result = self.server.tvs.status()
@@ -343,16 +451,20 @@ class CasaHandler(BaseHTTPRequestHandler):
                     result = {**self.server.tvs.command(tv[1], body), **self.server.tvs.status()}
                 elif tv and tv[2] == "label" and set(body) == {"label"}:
                     result = self.server.tvs.rename(tv[1], body["label"])
-                elif path == "/api/location/setup" and set(body) == {"name"}:
-                    result = {"phone": location.setup(body["name"]), "location": location.status()}
-                elif path == "/api/location/phone" and not body:
-                    result = {"phone": location.phone_config()}
+                elif path == "/api/location/setup" and set(body) in ({"name"}, {"name", "person"}):
+                    result = {"phone": location.setup(body["name"], body.get("person")), "location": location.status()}
+                elif path == "/api/location/phone" and set(body) <= {"person"}:
+                    result = {"phone": location.phone_config(body.get("person"))}
+                elif person_route and person_route[2] and not body:
+                    result = location.remove_person(person_route[1])
+                elif person_route and not person_route[2] and set(body) == {"name"}:
+                    result = location.rename(person_route[1], body["name"])
                 elif path == "/api/location/places":
                     result = location.save_place(body)
                 elif remove_place and not body:
                     result = location.remove_place(remove_place[1])
                 elif match:
-                    result = app.command(match[1], body)
+                    result = app.command(match[1], body, context=self.command_context)
                 elif learn:
                     result = app.learn(learn[1], body)
                 elif scene and not body:
@@ -370,10 +482,23 @@ class CasaHandler(BaseHTTPRequestHandler):
                 self.json_response(200, self.server.location.status())
             elif path == "/api/routines":
                 self.json_response(200, self.server.routines.status())
+            elif path == "/api/homelab":
+                self.json_response(200, self.server.homelab.status())
+            elif path == "/api/notifications":
+                self.json_response(200, self.server.notifier.status())
+            elif path == "/api/shortcuts":
+                self.json_response(200, self.server.shortcuts.status())
+            elif path == "/api/alert-devices":
+                self.json_response(200, self.server.alerts.status())
+            elif path == "/api/network":
+                self.json_response(200, self.server.network.status())
             elif path == "/api/energy":
                 self.json_response(200, self.server.energy.summary())
             elif path == "/api/motion":
                 self.json_response(200, self.server.motion.status())
+            elif path == "/api/motion/recentes":
+                # Só a última hora: a bandeja pergunta a cada 20 s e não precisa das 24 h (~24 KB) toda vez.
+                self.json_response(200, self.server.motion.status(hours=1))
             elif motion_camera := re.fullmatch(r"/api/motion/(cam[0-9]{1,2})", path):
                 self.json_response(200, self.server.motion.status(camera=motion_camera[1]))
             elif photo := re.fullmatch(r"/api/motion/(\d{9,11}-[0-9a-f]{6})\.jpg", path):
@@ -400,7 +525,10 @@ class CasaHandler(BaseHTTPRequestHandler):
                 self.serve_static(path)
         except AppError as error:
             self.drain_body()
-            self.json_response(error.status, {"error": str(error), "code": error.code})
+            payload = {"error": str(error), "code": error.code}
+            if error.receipt is not None:
+                payload["receipt"] = error.receipt
+            self.json_response(error.status, payload)
         except (TimeoutError, socket.timeout):
             self.json_response(408, {"error": "Tempo de envio esgotado.", "code": "request_timeout"})
         except (BrokenPipeError, ConnectionResetError):
@@ -413,11 +541,11 @@ class CasaHandler(BaseHTTPRequestHandler):
         self.guard(phone=True)
         if self.command != "POST" or urlsplit(self.path).query:
             raise AppError("Use POST.", 405, "method_not_allowed")
-        self.server.location.authorize(self.headers.get("Authorization"), self.client_address[0])
+        person = self.server.location.authorize(self.headers.get("Authorization"), self.client_address[0])
         lengths = self.headers.get_all("Content-Length", [])
         # O app manda corpo vazio quando um amigo é apagado: nada a guardar.
         body = {} if lengths == ["0"] else self.read_json()
-        self.json_response(200, self.server.location.ingest(body))
+        self.json_response(200, self.server.location.ingest(body, person))
 
     def relay_ws(self, camera_id, stream=None, seconds=LIVE_SECONDS):
         if self.headers.get("Upgrade", "").lower() != "websocket":
@@ -488,18 +616,51 @@ class CasaHandler(BaseHTTPRequestHandler):
         resolved = candidate.resolve()
         if not resolved.is_relative_to(self.server.dist_dir) or any(p.is_symlink() for p in [candidate, *candidate.parents] if p != self.server.dist_dir and p.is_relative_to(self.server.dist_dir)) or not resolved.is_file():
             raise AppError("Interface ainda não compilada ou arquivo indisponível.", 404, "not_found")
-        data = resolved.read_bytes()
         media_type = mimetypes.guess_type(resolved.name)[0] or "application/octet-stream"
         if resolved.suffix == ".js":
             media_type = "text/javascript"
+        accepts_gzip = "gzip" in self.headers.get("Accept-Encoding", "").lower()
+        data, compressed = static_body(resolved, accepts_gzip and resolved.suffix.lower() in COMPRESSIBLE)
+        # Nome com hash: o conteúdo nunca muda, então o navegador guarda por um ano sem perguntar.
+        self.cache_control = "public, max-age=31536000, immutable" if decoded.startswith("/assets/") else None
         self.send_response(200)
         self.send_header("Content-Type", media_type)
         self.send_header("Content-Length", str(len(data)))
+        if resolved.suffix.lower() in COMPRESSIBLE:
+            self.send_header("Vary", "Accept-Encoding")
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
         if decoded == "/sw.js":
             self.send_header("Service-Worker-Allowed", "/")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
+
+
+COMPRESSIBLE = {".js", ".css", ".html", ".svg", ".webmanifest", ".json"}
+_static_cache = {}
+_static_lock = threading.Lock()
+
+
+def static_body(path, compress):
+    """(bytes, comprimido?) de um arquivo do build; a versão gzip fica em memória até o arquivo mudar."""
+    stat = path.stat()
+    key = (str(path), stat.st_mtime_ns, stat.st_size, compress)
+    with _static_lock:
+        cached = _static_cache.get(key)
+    if cached is not None:
+        return cached
+    data = path.read_bytes()
+    result = (data, False)
+    if compress and len(data) > 512:
+        packed = gzip.compress(data, compresslevel=9, mtime=0)
+        if len(packed) < len(data):
+            result = (packed, True)
+    with _static_lock:
+        if len(_static_cache) > 256:
+            _static_cache.clear()
+        _static_cache[key] = result
+    return result
 
 
 def main():
@@ -514,7 +675,6 @@ def main():
         server = CasaServer(("0.0.0.0" if args.lan else "127.0.0.1", args.port), CasaApp(args.mode), allowed_hosts=os.environ.get("CASA_ALLOWED_HOSTS", "").split(","))
         print(f"Casa Local · {args.mode} · http://localhost:{args.port}")
         print("Acesso privado à LAN habilitado." if args.lan else "Acesso apenas neste computador. Use --lan para iPhone na mesma rede.")
-        server.cameras.start()
         server.start_background()
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:

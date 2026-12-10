@@ -1,0 +1,59 @@
+/* Câmeras: mosaico de quadros parados, moldura de vídeo, linha do tempo. Nada anima; só imagens e o vídeo em si. */
+.mosaic { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+.tile { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; padding: 0; border: 0; border-radius: var(--r-l); overflow: hidden; background: #1E1E1D; color: #fff; cursor: pointer; }
+.tile img { width: 100%; height: 100%; object-fit: cover; }
+.lb.bell-mov { top: 10px; left: 10px; background: var(--acc); color: var(--acc-ink); }
+.media-dialog { width: min(1000px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); padding: 14px; border: 1px solid var(--glass-line); border-radius: var(--r-xl); background: var(--sf); color: var(--ink); overflow: auto; box-shadow: var(--sh-up), inset 0 1px 0 var(--glass-hi); }
+.media-dialog::backdrop { background: rgba(18, 18, 17, .6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.media-stage { position: relative; background: #000; border-radius: var(--r-m); overflow: hidden; aspect-ratio: 16 / 9; max-height: 54dvh; width: 100%; margin: 0 auto; }
+/* Alvo da tela cheia: moldura de vídeo + controles (senão "Sair da tela cheia" ficaria fora do elemento em tela cheia e inatingível). */
+.media-box { display: flex; flex-direction: column; gap: 12px; }
+.media-box:fullscreen { background: #000; justify-content: center; padding: 12px; }
+.media-box:-webkit-full-screen { background: #000; justify-content: center; padding: 12px; }
+.media-box:fullscreen .media-stage { max-height: calc(100dvh - 120px); width: min(100%, calc((100dvh - 120px) * 16 / 9)); }
+.media-box:-webkit-full-screen .media-stage { max-height: calc(100dvh - 120px); width: min(100%, calc((100dvh - 120px) * 16 / 9)); }
+/* Aviso de áudio sobre o preto da tela cheia: --mut do tema claro reprova; #D5DBD8 sobre #000 dá ~15:1. Só dentro da tela cheia. */
+.media-box:fullscreen .hint { color: #D5DBD8; }
+.media-box:-webkit-full-screen .hint { color: #D5DBD8; }
+/* O DVR entrega 960x1080 anamórfico: a imagem real é 16:9, então o quadro preenche a moldura 16:9 em vez de manter o pixel. */
+.media { width: 100%; height: 100%; object-fit: fill; display: block; }
+.media.over { position: absolute; inset: 0; }
+.stage-note { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 16px; text-align: center; background: rgba(0, 0, 0, .6); color: #fff; }
+.timeline { position: relative; height: 44px; touch-action: none; cursor: pointer; }
+.tl-track { position: absolute; left: 0; right: 0; top: 18px; height: 8px; border-radius: 4px; background: var(--sf2); border: 1px solid var(--ctl); }
+.tl-hit { position: absolute; top: 18px; height: 8px; border-radius: 2px; background: var(--acc); }
+.tl-now { position: absolute; top: 8px; width: 4px; height: 28px; margin-left: -2px; border-radius: 2px; background: var(--ink); }
+.tl-now em { position: absolute; bottom: 32px; left: -30px; width: 64px; text-align: center; font-style: normal; font-size: 12px; background: var(--sf); }
+.ev { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; text-align: left; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.thumb { width: 64px; height: 40px; flex: none; border-radius: 8px; overflow: hidden; background: var(--sf2); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.alert-devices { border: 1px solid var(--line); border-radius: var(--r-m); padding: 0 14px 14px; }
+.alert-devices summary { min-height: 48px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.device { border-top: 1px solid var(--line); padding-top: 12px; }
+.tile .lb { position: absolute; padding: 5px 11px; border-radius: var(--r-pill); background: rgba(24, 24, 23, .58); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #fff; font-size: 12.5px; font-weight: 650; }
+.tile .tl-ab { top: 10px; left: 10px; } .tile .tr-ab { top: 10px; right: 10px; } .tile .bl-ab { bottom: 10px; left: 10px; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Destaque, última hora e grade densa (no fim do arquivo: css.test.mjs lê as regras de cima em pares). */
+.spot { display: flex; flex-direction: column; gap: 12px; }
+.tile[data-hero] { aspect-ratio: 16 / 9; }
+.hour-track { position: relative; height: var(--hit); border-radius: var(--r-pill); background: var(--glass-in); border: 1px solid var(--glass-line); overflow: hidden; }
+.hour-hit { position: absolute; top: 0; bottom: 0; padding: 0; border: 0; border-radius: 3px; background: var(--acc); box-shadow: 0 0 0 1px var(--sf2); cursor: pointer; }
+.hour .cap { white-space: nowrap; }
+.rewind { display: grid; grid-template-columns: auto repeat(4, minmax(0, 1fr)); gap: 8px; align-items: center; }
+.rewind .chip { justify-content: center; padding: 0 6px; white-space: nowrap; }
+.mosaic .tile { border-radius: var(--r-m); }
+.mosaic .tile .lb { font-size: 11.5px; padding: 3px 8px; }
+.mosaic .tile .tl-ab, .mosaic .tile .bell-mov { top: 6px; left: 6px; } .mosaic .tile .tr-ab { top: 6px; right: 6px; } .mosaic .tile .bl-ab { bottom: 6px; left: 6px; }
+.cam-split { display: grid; gap: 12px; align-items: start; }
+@media (min-width: 1100px) { .cam-split { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }
+.tile .lb.bell-mov { background: var(--acc); color: var(--acc-ink); }
+.tile[data-hero] img { object-fit: fill; }
+.hour-hit { background: none; box-shadow: none; }
+.hour-hit::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 12px; margin-top: -6px; border-radius: 3px; background: var(--acc); }
+.hour-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ctl); opacity: .6; }
+.hour-scale { position: relative; height: 16px; font-size: 11.5px; color: var(--mut); font-variant-numeric: tabular-nums; }
+.hour-scale span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.hour-scale span:first-child { left: 0; transform: none; }
+.hour-scale span:last-child { right: 0; transform: none; }
+.app.mobile section.card[aria-label="Câmeras"], .app.tray section.card[aria-label="Câmeras"] { padding: 0; border: 0; background: none; box-shadow: none; }
+@media (min-width: 1100px) { .spot { position: sticky; top: 16px; } }
+@media (max-width: 560px) { .media-dialog .back-t { display: none; } .media-dialog .back { padding: 0; min-width: var(--hit); } }

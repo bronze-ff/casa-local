@@ -6,9 +6,9 @@
 
 | Aparelho | Evidência | Resultado |
 |---|---|---|
-| Luz do quarto (<IP_LAMPADA_QUARTO>, 3.3) | Leitura autenticada pelo servidor de produção | Online; estado reportado: desligada, branco, brilho 87 % |
-| Luz do banheiro (<IP_LAMPADA_BANHEIRO>, 3.5) | Leitura autenticada pelo servidor de produção | Online; estado reportado: desligada, branco, brilho 100 % |
-| Central Geonav (<IP_CENTRAL_IR>) | Consulta `DP_QUERY` em **3.3**, resposta decifrada com a chave local | Texto `json obj data unvalid` → **chave e transporte LAN 3.3 válidos** |
+| Luz do quarto (192.168.15.73, 3.3) | Leitura autenticada pelo servidor de produção | Online; estado reportado: desligada, branco, brilho 87 % |
+| Luz do banheiro (192.168.15.74, 3.5) | Leitura autenticada pelo servidor de produção | Online; estado reportado: desligada, branco, brilho 100 % |
+| Central Geonav (192.168.15.65) | Consulta `DP_QUERY` em **3.3**, resposta decifrada com a chave local | Texto `json obj data unvalid` → **chave e transporte LAN 3.3 válidos** |
 
 ### Central Geonav: o que os erros anteriores significavam
 

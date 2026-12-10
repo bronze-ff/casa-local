@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Casa Local</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#454544"/><stop offset="1" stop-color="#262625"/></linearGradient>
+    <radialGradient id="glow" cx=".2" cy="0" r=".75"><stop offset="0" stop-color="#F3B55A" stop-opacity=".22"/><stop offset="1" stop-color="#F3B55A" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#glow)"/>
+  <circle cx="256" cy="256" r="158.7" fill="#F5F5F3"/>
+  <!-- casa do ícone "home" do painel (grade 24), a mesma de scripts/gerar-icones.py -->
+  <path d="M4 11.5 12 4l8 7.5M6 10v9h4.5v-5h3v5H18v-9" transform="translate(256 262) scale(9.26) translate(-12 -11.5)" fill="none" stroke="#262625" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

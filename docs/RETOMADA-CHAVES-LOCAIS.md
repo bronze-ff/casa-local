@@ -12,9 +12,9 @@ As duas chaves Izy apareceram em duas classes independentes por lâmpada e foram
 
 | Aparelho | IP identificado | Protocolo | Chave | Consulta de estado |
 |---|---|---|---|---|
-| Luz do quarto | <IP_LAMPADA_QUARTO> | 3.3 | Recuperada, criptografada | Aprovada |
-| Luz do banheiro | <IP_LAMPADA_BANHEIRO> | 3.5 | Recuperada, criptografada | Aprovada |
-| Central Geonav IR | <IP_CENTRAL_IR> | 3.3 anunciado; SDK `pv=2.2` | Recuperada, criptografada | Transporte pendente |
+| Luz do quarto | 192.168.15.73 | 3.3 | Recuperada, criptografada | Aprovada |
+| Luz do banheiro | 192.168.15.74 | 3.5 | Recuperada, criptografada | Aprovada |
+| Central Geonav IR | 192.168.15.65 | 3.3 anunciado; SDK `pv=2.2` | Recuperada, criptografada | Transporte pendente |
 
 ## Onde os dados estão
 
@@ -26,11 +26,11 @@ No notebook, sob a raiz deste repositório:
 - `.data/key-recovery/izy-schemas.json`: schemas extraídos dos objetos das duas lâmpadas, com tipos, limites e modos declarados.
 - `.data/key-recovery/home-transfer-status.json`: confirmação da gravação criptografada no PC de casa.
 
-No PC de casa, a raiz é `%USERPROFILE%\CasaLocal`. O bundle foi transferido **por stdin no SSH criptografado**, cifrado novamente pelo DPAPI daquele Windows e conferido por leitura/decifragem local. O arquivo fica em `.data/key-recovery/izy.dpapi`. Não copie o bundle DPAPI do notebook esperando abri-lo em outro computador: o vínculo DPAPI é por usuário/máquina.
+No PC de casa, a raiz é `C:\Users\adm\CasaLocal`. O bundle foi transferido **por stdin no SSH criptografado**, cifrado novamente pelo DPAPI daquele Windows e conferido por leitura/decifragem local. O arquivo fica em `.data/key-recovery/izy.dpapi`. Não copie o bundle DPAPI do notebook esperando abri-lo em outro computador: o vínculo DPAPI é por usuário/máquina.
 
 Para a central Geonav, nos dois PCs, a mesma pasta contém:
 
-- `geonav.dpapi`: bundle protegido, formato `provider`, `keys` (somente o ID `<ID_CENTRAL_IR>`) e `heapSha256`; cifrado e verificado separadamente em cada Windows.
+- `geonav.dpapi`: bundle protegido, formato `provider`, `keys` (somente o ID `8700404140f5201f9a6e`) e `heapSha256`; cifrado e verificado separadamente em cada Windows.
 - `geonav-status.json`: confirmação da recuperação em `DeviceBean` e `DeviceRespBean`, tamanho da chave e offsets, sem valores secretos.
 - `geonav-schemas.json`: schema completo da central, incluindo permissões de leitura/escrita.
 - `geonav-protocol-metadata.json`: `pv=2.2`, `bv=5.57`, `hasLanCommunication=true` observados no objeto SDK.

@@ -14,17 +14,16 @@
 
 ## Casa Local
 
-Painel pessoal para controlar luzes, TV, ar e câmeras por uma central local. O frontend usa React/TypeScript/Vite; o servidor é Python e os adaptadores operam somente na rede privada. Não há hospedagem pública, banco de dados nem serviço de contas externo.
+Painel pessoal para controlar luzes, TV, ar e câmeras por uma central local. O frontend fica em `web/` (Vite, JavaScript) e compila para `dist/`; o servidor é Python (`backend/`) e roda no debian (serviço `casalocal`); a bandeja do Windows fica em `tray/`. Os adaptadores operam somente na rede privada. Não há hospedagem pública, banco de dados nem serviço de contas externo.
 
 ## Comandos
 
 ```powershell
-npm ci
-npm run build
-.\.venv\Scripts\python.exe -m unittest discover -s tests/backend -v
+cd web; npm ci; npm run build; node --test "src/**/*.test.mjs"; cd ..
+python -m unittest discover -s tests -v   # no debian: ~/CasaLocal/.venv/bin/python
 ```
 
-Para desenvolvimento, use `./scripts/iniciar.ps1` para a central local e `npm run dev` para o frontend. A prévia não deve acessar aparelhos reais; testes não devem descobrir a rede nem enviar comandos físicos.
+Para desenvolvimento, use `npm run dev` em `web/` para o frontend. A prévia não deve acessar aparelhos reais; testes não devem descobrir a rede nem enviar comandos físicos.
 
 ## Arquitetura e regras de negócio
 

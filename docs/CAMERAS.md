@@ -6,19 +6,19 @@ Pedido do proprietário em 15/10/2026: incluir as câmeras no painel, no estilo 
 
 | IP | Aparelho | Portas abertas |
 |---|---|---|
-| <IP_DVR> | DVR Intelbras (interface web padrão Dahua, firmware ~2016), MAC xx:xx:xx:xx:xx:xx | 80 (web), 554 (RTSP), 37777 (SDK Intelbras/Dahua) |
+| 192.168.15.9 | DVR Intelbras (interface web padrão Dahua, firmware ~2016), MAC 58-10-8c-20-bd-d6 | 80 (web), 554 (RTSP), 37777 (SDK Intelbras/Dahua) |
 
 Não foi feito login no DVR. O número de canais e quais câmeras estão ligadas ainda não foram verificados.
 
 ## Arquitetura proposta
 
 ```
-câmeras -> DVR (<IP_DVR>, RTSP) -> go2rtc no PC de casa -> WebRTC/MSE -> painel Casa Local (Tailscale)
+câmeras -> DVR (192.168.15.9, RTSP) -> go2rtc no PC de casa -> WebRTC/MSE -> painel Casa Local (Tailscale)
 ```
 
-- **go2rtc** roda no PC de casa (`<PC-DE-CASA>`), lê o RTSP do DVR e entrega vídeo ao navegador com baixa latência e sem plugin.
+- **go2rtc** roda no PC de casa (`desktop-daa9sqh`), lê o RTSP do DVR e entrega vídeo ao navegador com baixa latência e sem plugin.
 - Grade usa o **substream** (`subtype=1`, leve); ao tocar numa câmera abre o stream principal (`subtype=0`).
-- URL padrão Intelbras/Dahua: `rtsp://<usuario>:<senha>@<IP_DVR>:554/cam/realmonitor?channel=<N>&subtype=<0|1>`.
+- URL padrão Intelbras/Dahua: `rtsp://<usuario>:<senha>@192.168.15.9:554/cam/realmonitor?channel=<N>&subtype=<0|1>`.
 - Credenciais ficam somente na configuração do go2rtc no PC de casa, nunca no frontend nem no repositório.
 - Acesso externo apenas pelo Tailscale; nada de porta aberta no roteador.
 - O Guardian continua funcionando em paralelo (usa a nuvem da Intelbras, não é afetado).
@@ -33,12 +33,12 @@ câmeras -> DVR (<IP_DVR>, RTSP) -> go2rtc no PC de casa -> WebRTC/MSE -> painel
 
 ## Inicialização automática no PC de casa
 
-O PC faz logon automático no usuário `adm`. `scripts\instalar-inicio.ps1 -HostTailscale <PC-DE-CASA>.<TAILNET>.ts.net` registra duas tarefas de logon, ocultas e com reinício em caso de falha:
+O PC faz logon automático no usuário `adm`. `scripts\instalar-inicio.ps1 -HostTailscale desktop-daa9sqh.tail634fb2.ts.net` registra duas tarefas de logon, ocultas e com reinício em caso de falha:
 
 - `CasaLocal-go2rtc`: go2rtc com o `go2rtc.yaml` acima.
 - `CasaLocal-servidor`: painel em `127.0.0.1:8787`, modo `local`, via `pythonw`.
 
-O Tailscale Serve publica `https://<PC-DE-CASA>.<TAILNET>.ts.net` → `http://127.0.0.1:8787`, apenas na tailnet (configuração persistente do Tailscale). Projeto implantado em `%USERPROFILE%\CasaLocal`.
+O Tailscale Serve publica `https://desktop-daa9sqh.tail634fb2.ts.net` → `http://127.0.0.1:8787`, apenas na tailnet (configuração persistente do Tailscale). Projeto implantado em `C:\Users\adm\CasaLocal`.
 
 ## Canais e nomes
 
