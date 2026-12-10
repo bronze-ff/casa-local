@@ -397,16 +397,33 @@ def main(kind, url, target, *flags):
             if not state.get("engine_pid"):
                 watch_engine()
 
+    user32.WindowFromPoint.argtypes = [wintypes.POINT]
+
+    def ours(hwnd):
+        """A janela é o popup ou algo dele (a página, uma lista aberta de um <select>)?"""
+        return bool(hwnd) and user32.GetAncestor(hwnd, 3) == state["hwnd"]  # GA_ROOTOWNER
+
+    def clicked_outside():
+        """Algum botão do mouse apertado com o cursor fora do popup."""
+        if not any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in (0x01, 0x02, 0x04)):
+            return False
+        point = wintypes.POINT()
+        user32.GetCursorPos(ctypes.byref(point))
+        return not ours(user32.WindowFromPoint(point))
+
     def watch_focus():
-        """Esconde o popup quando outra janela recebe o foco (só depois de ele ter tido o foco)."""
+        """Esconde o popup quando outra janela recebe o foco ou quando há um clique fora dele.
+        O clique cobre a vez em que o Windows não entrega o foco ao popup: aí ele ficava por cima sem
+        nunca ter tido o foco, e clicar no fundo da tela não fechava."""
         while not state["closing"]:
-            time.sleep(0.15)
-            if not state["visible"] or not state["hwnd"] or time.monotonic() - state["shown_at"] < 0.5:
+            time.sleep(0.04 if state["visible"] else 0.25)
+            if not state["visible"] or not state["hwnd"] or time.monotonic() - state["shown_at"] < 0.3:
                 continue
-            foreground = user32.GetAncestor(user32.GetForegroundWindow(), 2)  # GA_ROOT
-            if foreground == state["hwnd"]:
+            foreground = user32.GetForegroundWindow()
+            mine = ours(foreground)
+            if mine:
                 state["had_focus"] = True
-            elif foreground and state["had_focus"]:
+            if (foreground and not mine and state["had_focus"]) or clicked_outside():
                 finish()
 
     def read_commands():
