@@ -44,21 +44,16 @@ NO_WINDOW = 0x08000000
 SERVICES = [
     {"id": "jellyfin", "name": "Jellyfin", "purpose": "Filmes e séries", "link": ("path", "/jellyfin")},
     {"id": "seerr", "name": "Seerr", "purpose": "Pedir filmes e séries", "link": ("https", 8446)},
-    {"id": "opengym-web", "name": "openGym", "purpose": "Treinos e peso", "link": ("https", 8443)},
-    {"id": "actual", "name": "Actual", "purpose": "Finanças da casa", "link": ("https", 8445)},
-    {"id": "ntfy", "name": "ntfy", "purpose": "Avisos no celular", "link": ("https", 10000)},
-    {"id": "uptime-kuma", "name": "Uptime Kuma", "purpose": "Disponibilidade dos serviços", "link": ("https", 8455)},
     {"id": "qbittorrent", "name": "qBittorrent", "purpose": "Downloads", "link": ("https", 8448)},
     {"id": "radarr", "name": "Radarr", "purpose": "Filmes", "link": ("https", 8449)},
     {"id": "sonarr", "name": "Sonarr", "purpose": "Séries e animes", "link": ("https", 8450)},
     {"id": "prowlarr", "name": "Prowlarr", "purpose": "Indexadores", "link": ("https", 8451)},
     {"id": "bazarr", "name": "Bazarr", "purpose": "Legendas PT-BR", "link": ("https", 8452)},
-    {"id": "filebrowser", "name": "Arquivos", "purpose": "Biblioteca pelo navegador", "link": ("https", 8453)},
-    {"id": "dozzle", "name": "Dozzle", "purpose": "Logs dos serviços", "link": ("https", 8454)},
     {"id": "unpackerr", "name": "Unpackerr", "purpose": "Extrai downloads compactados", "link": None},
-    {"id": "diun", "name": "Diun", "purpose": "Avisa atualizações", "link": None},
     {"id": "flaresolverr", "name": "FlareSolverr", "purpose": "Apoio aos indexadores", "link": None},
 ]
+# 19/12/2026: openGym, Actual, ntfy, Uptime Kuma, Dozzle, Diun, Beszel, Scrutiny e Arquivos (Filebrowser)
+# foram removidos (sem uso); backup em ~/homelab-removidos-20261219.tar.gz no debian.
 # Continuam no modo jogo: leves, e os avisos do celular dependem deles. O Jellyfin fica para a
 # Lorena assistir enquanto você joga.
 KEEP_IN_GAME = {"ntfy", "uptime-kuma", "diun", "dozzle", "opengym-api", "opengym-web", "jellyfin", "adguard", "casalocal-adguard"}
@@ -67,7 +62,7 @@ KEEP_IN_GAME = {"ntfy", "uptime-kuma", "diun", "dozzle", "opengym-api", "opengym
 # Unpackerr e FlareSolverr não têm página publicada: somem da lista nesse caso.
 MEDIA_HOST = (os.environ.get("CASA_MEDIA_HOST") or "").strip().rstrip(".") or None
 MEDIA_PROBES = {"jellyfin": "/jellyfin/health", "seerr": ":8446/api/v1/status", "qbittorrent": ":8448/", "radarr": ":8449/ping",
-                "sonarr": ":8450/ping", "prowlarr": ":8451/ping", "bazarr": ":8452/", "filebrowser": ":8453/"}
+                "sonarr": ":8450/ping", "prowlarr": ":8451/ping", "bazarr": ":8452/"}
 MEDIA_HIDDEN = {"unpackerr", "flaresolverr"}
 HISTORY_EVERY, HISTORY_POINTS = 300, 288  # um ponto a cada 5 min, 24 h
 
