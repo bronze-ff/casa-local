@@ -70,6 +70,13 @@ class BandejaTest(unittest.TestCase):
         self.assertIsNone(casa_janela.browser_url(base, "x" * 80))
         self.assertIsNone(casa_janela.browser_url(base, None))
 
+    def test_pagina_travada_nao_prende_quem_so_quer_esconder(self):
+        self.assertEqual(casa_janela.call_with_timeout(lambda: "luzes", 1), (True, "luzes"))
+        self.assertEqual(casa_janela.call_with_timeout(lambda: 1 / 0, 1), (True, None))
+        inicio = time.monotonic()
+        self.assertEqual(casa_janela.call_with_timeout(lambda: time.sleep(5), 0.2), (False, None))
+        self.assertLess(time.monotonic() - inicio, 2)
+
     def test_mensagens_da_janela(self):
         self.assertEqual(casa_janela.parse_message("tab:clima\n"), ("tab", "clima"))
         self.assertEqual(casa_janela.parse_message("open:cameras:cam1"), ("open", "cameras:cam1"))

@@ -160,6 +160,22 @@ class Janela:
         self.on_exit(proc)
 
 
+def call_with_timeout(fn, seconds):
+    """Roda fn numa thread e espera no máximo `seconds`. Devolve (respondeu, valor); um erro conta como resposta vazia.
+    Serve para a página travada não prender quem só quer esconder a janela."""
+    box = []
+
+    def run():
+        try:
+            box.append(fn())
+        except Exception:
+            box.append(None)
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(seconds)
+    return (True, box[0]) if box else (False, None)
+
+
 def allow_foreground(pid):
     try:
         ctypes.windll.user32.AllowSetForegroundWindow(int(pid))
@@ -291,10 +307,15 @@ def main(kind, url, target, *flags):
             if state["closing"] or (resident and not state["visible"]):
                 return
             if resident:
-                try:
-                    emit("tab:" + str(window.evaluate_js("location.hash.slice(1)") or "").split(":")[0])
-                except Exception:
-                    pass
+                answered, hash_ = call_with_timeout(lambda: window.evaluate_js("location.hash.slice(1)"), 1.5)
+                if not answered:
+                    # A página (ou o motor) travou: esconder também travaria e o painel ficaria preso por cima de
+                    # tudo (19/12/2026). Sair do processo tira a janela da tela; a bandeja prepara outra escondida.
+                    state["visible"] = False
+                    emit("hidden")
+                    engine_died()
+                if hash_ is not None:
+                    emit("tab:" + str(hash_ or "").split(":")[0])
                 state["visible"], state["had_focus"], state["hidden_at"] = False, False, time.monotonic()
                 set_view_visible(False)
                 window.hide()
@@ -414,17 +435,27 @@ def main(kind, url, target, *flags):
     def watch_focus():
         """Esconde o popup quando outra janela recebe o foco ou quando há um clique fora dele.
         O clique cobre a vez em que o Windows não entrega o foco ao popup: aí ele ficava por cima sem
-        nunca ter tido o foco, e clicar no fundo da tela não fechava."""
+        nunca ter tido o foco, e clicar no fundo da tela não fechava.
+        Um erro numa volta não pode matar esta vigia (sem ela o painel não fecha mais ao clicar fora), e o
+        motor que cair com o painel na tela troca o processo em vez de deixar uma janela morta por cima."""
+        next_engine_check = 0.0
         while not state["closing"]:
             time.sleep(0.04 if state["visible"] else 0.25)
-            if not state["visible"] or not state["hwnd"] or time.monotonic() - state["shown_at"] < 0.3:
-                continue
-            foreground = user32.GetForegroundWindow()
-            mine = ours(foreground)
-            if mine:
-                state["had_focus"] = True
-            if (foreground and not mine and state["had_focus"]) or clicked_outside():
-                finish()
+            try:
+                if not state["visible"] or not state["hwnd"] or time.monotonic() - state["shown_at"] < 0.3:
+                    continue
+                if time.monotonic() >= next_engine_check:
+                    next_engine_check = time.monotonic() + 1.0
+                    if not engine_alive():
+                        engine_died()
+                foreground = user32.GetForegroundWindow()
+                mine = ours(foreground)
+                if mine:
+                    state["had_focus"] = True
+                if (foreground and not mine and state["had_focus"]) or clicked_outside():
+                    finish()
+            except Exception:
+                time.sleep(0.25)
 
     def read_commands():
         for raw in open(0, "rb"):  # sys.stdin é None no pythonw
