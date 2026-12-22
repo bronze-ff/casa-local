@@ -12,6 +12,7 @@ test('resumo: só o que o servidor devolveu; sem dados não inventa número', ()
   const full = summaryOf({ state: 'warn', checks: [{ state: 'ok' }, { state: 'fail' }], machine: { memory: { used: 40 }, disk: { freeGb: 80 } } }, []);
   assert.deepEqual(full.map(([k]) => k), ['Sistema', 'Avisos', 'Modos'], 'memória e disco ficam só em Saúde');
   assert.equal(full.find(([k]) => k === 'Avisos')[1], '1');
+  assert.deepEqual(summaryOf({ state: 'ok', checks: [{ state: 'ok' }, { state: 'off' }] }), [['Sistema', 'Tudo funcionando'], ['Avisos', '0']], 'lâmpada sem energia é neutra');
   assert.equal(summaryOf({ state: 'ok', checks: [] }, undefined).some(([k]) => k === 'Memória'), false);
   assert.equal(fmtUptime(null), '—');
   assert.equal(fmtUptime(90061), '1 d 1 h');

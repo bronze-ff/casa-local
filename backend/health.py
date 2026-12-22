@@ -114,7 +114,7 @@ def watchdog_status(data_dir, clock=time.time):
 
 
 def report(app, cameras, motion, tvs, backups, started, clock=time.time):
-    """Lista de verificações para a tela Central: ok, aviso ou falha, com uma frase cada."""
+    """Lista de verificações para a tela Central: ok, aviso, falha ou off (neutro, não conta como aviso), com uma frase cada."""
     checks = []
 
     def add(key, label, state, detail):
@@ -125,6 +125,10 @@ def report(app, cameras, motion, tvs, backups, started, clock=time.time):
         if not device.get("configured"):
             continue
         online = device.get("connection") == "online"
+        if not online and device.get("kind") == "light":
+            # Lâmpada cortada no interruptor some da rede: é uso normal, não falha. Daqui não dá para saber qual dos dois é.
+            add(device["id"], device["name"], "off", "sem energia no interruptor ou fora da rede")
+            continue
         add(device["id"], device["name"], "ok" if online else "fail", "respondendo na rede local" if online else "sem resposta na rede local")
     camera_ok = cameras.available()
     add("go2rtc", "Serviço de câmeras (go2rtc)", "ok" if camera_ok else "fail", "rodando" if camera_ok else "parado")

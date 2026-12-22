@@ -57,7 +57,7 @@ test('cores: 16 nomes, brancos, e a escolha de ligar é do usuário', () => {
 
 test('bloqueio explicado em texto: sem conexão com a lâmpada, não configurada, sem conexão com o painel', opts, () => {
   const offline = render({ home: home({}, { connection: 'offline' }) });
-  assert.match(offline, /Sem conexão com a lâmpada\./);
+  assert.match(offline, /Sem energia no interruptor ou fora da rede\./);
   assert.match(offline, /aria-label="Ligar quarto-luz|aria-label="Apagar quarto-luz"[^>]*disabled=""/);
   assert.match(render({ home: home({}, { configured: false }) }), /Configure a lâmpada no PC de casa/);
   const panel = render({ stateError: new Error('x') });

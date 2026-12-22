@@ -65,7 +65,7 @@ export default function Luzes({ param }) {
   const reason = stateError ? 'Sem conexão com o painel.'
     : preview ? null
       : !device.configured ? 'Configure a lâmpada no PC de casa para enviar comandos.'
-        : device.connection !== 'online' ? 'Sem conexão com a lâmpada.' : null;
+        : device.connection !== 'online' ? 'Sem energia no interruptor ou fora da rede.' : null;
   const blocked = busy || !!reason;
 
   return (

@@ -1,12 +1,12 @@
 import { fmtAgo } from '../../core/format.js';
 import { Banner, Skeleton, Status } from '../../ui/kit.jsx';
-import { CHECK, fmtUptime, healthLabel } from './central.js';
+import { CHECK, alertsOf, fmtUptime, healthLabel } from './central.js';
 
 /** Saúde do sistema: resumo, memória/disco/tempo ligado e cada verificação com o detalhe do servidor. */
 export function Health({ poll }) {
   const h = poll.data;
   const pc = h?.machine || {};
-  const bad = h ? h.checks.filter((c) => c.state !== 'ok').length : 0;
+  const bad = h ? alertsOf(h.checks) : 0;
   return (
     <section className="card col" aria-label="Saúde do sistema">
       <div className="row sp wrap"><h2 className="h2">Saúde do sistema</h2>{poll.at > 0 && <span className="sub">lido {fmtAgo(poll.at)}</span>}</div>

@@ -135,6 +135,36 @@ class BackupNoDebian(unittest.TestCase):
                 self.assertEqual(homelab.Homelab.backups()["count"], 1)
 
 
+class LuzNoInterruptor(unittest.TestCase):
+    """Lâmpada cortada no interruptor não é falha nem dispara aviso; os outros aparelhos continuam sendo."""
+
+    def report(self, **offline):
+        from types import SimpleNamespace as NS
+        from unittest.mock import patch
+        from backend import health
+        devices = [{"id": i, "name": i, "kind": k, "configured": True, "connection": "offline" if offline.get(k) else "online"}
+                   for i, k in (("quarto-luz", "light"), ("ar-quarto", "climate"))]
+        with patch.object(health, "machine", return_value={}), patch.object(health, "watchdog_status", return_value={"installed": True, "lastRestart": None}):
+            return health.report(NS(snapshot=lambda: {"devices": devices}, data_dir="."), NS(available=lambda: True),
+                                 NS(status=lambda hours: {"connected": True}), NS(status=lambda: {"tvs": [{"paired": True}]}),
+                                 NS(status=lambda: {"last": 1000, "count": 1, "error": None}), 0, clock=lambda: 1000)
+
+    def test_luz_e_neutra_e_ar_e_falha(self):
+        got = self.report(light=True)
+        self.assertEqual((got["state"], got["checks"][1]["state"]), ("ok", "off"))
+        self.assertEqual(self.report(climate=True)["state"], "fail")
+
+    def test_apagar_e_religar_nao_avisa(self):
+        from unittest.mock import Mock
+        from backend.notify import Notifier
+        fake = Mock(health_states={})
+        for report in (self.report(), self.report(light=True), self.report()):
+            Notifier.check_health(fake, report)
+        fake.push.assert_not_called()
+        Notifier.check_health(fake, self.report(climate=True))
+        fake.push.assert_called_once()
+
+
 class DigestDoDvr(unittest.TestCase):
     """O DVR bloqueia a conta com logins errados: uma tentativa por foto e pausa ao primeiro 401."""
 

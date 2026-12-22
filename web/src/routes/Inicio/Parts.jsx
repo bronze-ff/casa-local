@@ -104,7 +104,7 @@ export function LightObject({ device, large, blocked = false }) {
         </div>
         <IconButton icon="power" className={`big round ${lit ? 'on' : ''}`} size={26} label={lit ? `Apagar ${device.name.toLowerCase()}` : `Ligar ${device.name.toLowerCase()}`} aria-pressed={lit ? 'true' : 'false'} disabled={blocked || busy || offline || device.state?.power == null} onClick={toggle} />
       </div>
-      {(blocked || offline) && <p className="hint" role="status">{blocked ? 'Sem conexão com o painel.' : 'Sem conexão com a lâmpada.'}</p>}
+      {(blocked || offline) && <p className="hint" role="status">{blocked ? 'Sem conexão com o painel.' : 'Sem energia no interruptor ou fora da rede.'}</p>}
       {large && <a className="btn g" href={hrefFor('luzes', device.id)}>Brilho e cor em Luzes</a>}
     </section>
   );

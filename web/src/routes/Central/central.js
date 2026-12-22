@@ -2,7 +2,9 @@
 
 export const SECTIONS = [['saude', 'Saúde'], ['avisos', 'Avisos'], ['modos', 'Modos'], ['rotinas', 'Rotinas'], ['energia', 'Energia'], ['atalhos', 'Atalhos'], ['som', 'Som']];
 export const TITLE = { ok: 'Tudo funcionando', warn: 'Funcionando, com avisos', fail: 'Algo parou' };
-export const CHECK = { ok: ['ok', 'ok'], warn: ['warn', 'Aviso'], fail: ['err', 'Falha'] };
+export const CHECK = { ok: ['ok', 'ok'], warn: ['warn', 'Aviso'], fail: ['err', 'Falha'], off: ['off', 'Sem resposta'] };
+/** Quantas verificações pedem atenção; `off` (lâmpada sem energia no interruptor) é neutro. */
+export const alertsOf = (checks = []) => checks.filter((c) => c.state !== 'ok' && c.state !== 'off').length;
 export const DAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 export const TIMER_MINUTES = [30, 60, 120, 240];
 
@@ -10,7 +12,7 @@ export const TIMER_MINUTES = [30, 60, 120, 240];
 export function summaryOf(health, scenes) {
   const items = [];
   if (health) {
-    const bad = (health.checks || []).filter((check) => check.state !== 'ok').length;
+    const bad = alertsOf(health.checks);
     items.push(['Sistema', TITLE[health.state] || health.state], ['Avisos', String(bad)]);
     // Memória e disco ficam só em Saúde do sistema, logo abaixo: o resumo não repete número.
   }
