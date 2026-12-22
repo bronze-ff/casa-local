@@ -1,6 +1,6 @@
 // Rota por hash, bandeja e layout. Funções puras, testáveis no Node.
 
-export const ROUTE_NAMES = ['', 'luzes', 'clima', 'tv', 'local', 'cameras', 'lab', 'central'];
+export const ROUTE_NAMES = ['', 'luzes', 'clima', 'tv', 'local', 'cameras', 'lab', 'central', 'planta'];
 
 /** '?tray=1' é o popup; '?tray=1&alerta=1' é o alerta. Qualquer outra coisa é o painel normal (null). */
 export function readTray(search = '') {

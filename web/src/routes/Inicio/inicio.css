@@ -114,6 +114,7 @@
 /* Celular (09/12): blocos de aparelho no topo, modos numa linha que rola, último movimento num cartão curto. */
 .qtiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .qt { position: relative; display: flex; min-width: 0; border-radius: var(--r-l); background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--sh), inset 0 1px 0 var(--glass-hi); color: var(--ink); text-decoration: none; }
+.qt.qt-hit { border-radius: var(--r-l); } /* no cartão-link as duas classes são o mesmo elemento: "inherit" herdaria o canto reto da grade */
 .qt.on { background: color-mix(in srgb, var(--acc) 22%, var(--glass)); border-color: color-mix(in srgb, var(--acc) 45%, var(--glass-line)); }
 .qt-hit { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 104px; padding: 14px; border-radius: inherit; color: inherit; font: inherit; text-align: left; cursor: pointer; text-decoration: none; }
 button.qt-hit { background: none; border: 0; }
@@ -138,3 +139,7 @@ button.qt-hit { background: none; border: 0; }
 .fr img, .cam-thumb img, .motion-th img { object-position: center top; }
 /* Resumo do ambiente (tela larga): mesmo respiro dos outros cartões de areia. */
 .summary.sand { padding: 16px 18px; }
+/* Diário da casa: frases curtas com ícone. */
+.di-list { display: flex; flex-direction: column; gap: 10px; }
+.di-list li { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; }
+.di-list svg { flex: none; margin-top: 1px; color: var(--mut); }

@@ -19,11 +19,13 @@ from urllib.parse import unquote, urlsplit
 from .app import CasaApp
 from .cameras import IDS as CAMERA_IDS, LIVE_SECONDS, CameraBridge
 from .config import ROOT, private_ip
+from .diary import Diary
 from .energy import AcUsage
 from .health import Backups, report as health_report
 from .location import LocationStore
 from .motion import MotionWatcher, dvr_source
 from .network import Network
+from .plan import Plan
 from .replay import WINDOW as REPLAY_WINDOW, Replays
 from .routines import Routines
 from .alert_devices import AlertDevices
@@ -89,12 +91,15 @@ class CasaServer(ThreadingHTTPServer):
         if local:
             app.listeners.append(lambda device_id, state: self.energy.observe(state.get("power")) if device_id == "ar-quarto" else None)
         self.motion = MotionWatcher(self.cameras, store)
+        self.diary = Diary(store, app, self.motion, self.energy)
+        self.plan = Plan(store)
         self.tvs = SamsungTVs(store, preview=not local)
         self.replays = Replays(self.cameras, offset=lambda: self.motion.offset)
         if local:
             self.motion.listeners.append(lambda event, photo: self.notifier.on_motion(event, self.motion.notify, photo))
             self.location.listeners.append(lambda event: self.notifier.on_location(event, {p["id"]: p["name"] for p in (self.location.config or {}).get("places", [])}))
             self.routines.listeners.append(self.notifier.on_routine)
+            self.routines.listeners.append(self.diary.on_routine)
         self.backups = Backups(app.data_dir)
         self.network = Network(store, hints=self.network_hints, notify=self.notifier.on_network, presence=self.notifier.on_network_presence)
         self.background = threading.Event()
@@ -112,6 +117,7 @@ class CasaServer(ThreadingHTTPServer):
             self.cameras.start()
             self.routines.start()
             self.motion.start()
+            self.diary.start(self.background)
             self.tvs.start(self.background)
             self.backups.start(self.background)
             self.homelab.start()
@@ -438,6 +444,8 @@ class CasaHandler(BaseHTTPRequestHandler):
                         result = self.server.energy.configure(body)
                     except ValueError as error:
                         raise AppError(str(error)) from None
+                elif path == "/api/plan":
+                    result = self.server.plan.save(body)
                 elif path == "/api/motion/notify":
                     result = self.server.motion.set_notify(body)
                 elif path == "/api/motion/seen":
@@ -494,6 +502,10 @@ class CasaHandler(BaseHTTPRequestHandler):
                 self.json_response(200, self.server.network.status())
             elif path == "/api/energy":
                 self.json_response(200, self.server.energy.summary())
+            elif path == "/api/diary":
+                self.json_response(200, self.server.diary.status())
+            elif path == "/api/plan":
+                self.json_response(200, self.server.plan.status())
             elif path == "/api/motion":
                 self.json_response(200, self.server.motion.status())
             elif path == "/api/motion/recentes":

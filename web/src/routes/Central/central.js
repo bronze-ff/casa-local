@@ -39,10 +39,20 @@ export const SINGLE = [
   ['quarto-off', 'Apagar luz do quarto', { type: 'device', device: 'quarto-luz', values: { power: false } }],
   ['banheiro-off', 'Apagar luz do banheiro', { type: 'device', device: 'banheiro-luz', values: { power: false } }],
 ];
+/** Despertar: a luz do quarto clareia sozinha. Os limites são os do servidor (sunrise.py). */
+export const SUNRISE = { minutes: [10, 15, 20, 30, 45], brightness: [40, 60, 80, 100] };
+export const sunriseAction = ({ minutes, brightness }) => ({ type: 'sunrise', device: 'quarto-luz', minutes: Number(minutes), brightness: Number(brightness) });
+/** Hora em que a luz chega ao brilho final. */
+export function sunriseEnd(time, minutes) {
+  if (!/^\d{2}:\d{2}$/.test(time || '')) return null;
+  const [h, m] = time.split(':').map(Number);
+  const end = (h * 60 + m + Number(minutes)) % 1440;
+  return `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+}
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-export const actionKey = (a) => (a.type === 'scene' ? `modo:${a.id}` : SINGLE.find(([, , v]) => same(v, a))?.[0] ?? 'atual');
-export const actionLabel = (a, modes) => (a.type === 'scene' ? `Modo ${modes.find((m) => m.id === a.id)?.name ?? '(apagado)'}` : SINGLE.find(([, , v]) => same(v, a))?.[1] ?? 'Ação personalizada');
-export const actionOf = (pick, initial) => (pick.startsWith('modo:') ? { type: 'scene', id: pick.slice(5) } : pick === 'atual' ? initial?.action : SINGLE.find(([k]) => k === pick)?.[2]);
+export const actionKey = (a) => (a.type === 'scene' ? `modo:${a.id}` : a.type === 'sunrise' ? 'despertar' : SINGLE.find(([, , v]) => same(v, a))?.[0] ?? 'atual');
+export const actionLabel = (a, modes) => (a.type === 'scene' ? `Modo ${modes.find((m) => m.id === a.id)?.name ?? '(apagado)'}` : a.type === 'sunrise' ? `Clarear a luz do quarto em ${a.minutes} min, até ${a.brightness}%` : SINGLE.find(([, , v]) => same(v, a))?.[1] ?? 'Ação personalizada');
+export const actionOf = (pick, initial, sunrise) => (pick === 'despertar' ? sunriseAction(sunrise) : pick.startsWith('modo:') ? { type: 'scene', id: pick.slice(5) } : pick === 'atual' ? initial?.action : SINGLE.find(([k]) => k === pick)?.[2]);
 
 export function whenText(sec, now = new Date()) {
   const t = new Date(sec * 1000);

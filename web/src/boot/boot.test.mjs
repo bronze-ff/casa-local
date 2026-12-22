@@ -10,9 +10,9 @@ const src = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => readFileSync(resolve(src, file), 'utf8');
 const main = read('main.jsx');
 const registry = read('routes/registry.js');
-const ROUTES = ['', 'luzes', 'clima', 'tv', 'local', 'cameras', 'lab', 'central'];
+const ROUTES = ['', 'luzes', 'clima', 'tv', 'local', 'cameras', 'lab', 'central', 'planta'];
 
-test('o registro tem as 8 rotas do shell, cada uma apontando para um arquivo que existe', () => {
+test('o registro tem as 9 rotas do shell, cada uma apontando para um arquivo que existe', () => {
   const entries = [...registry.matchAll(/^\s*(?:'([a-z]*)'|([a-z]+)):\s*\{ Screen: lazy\(\(\) => import\('([^']+)'\)\) \}/gm)].map((m) => [m[1] ?? m[2], m[3]]);
   assert.deepEqual(entries.map(([name]) => name), ROUTES);
   for (const [name, file] of entries) assert.ok(existsSync(resolve(src, 'routes', file)), `rota "${name}" → ${file}`);
@@ -26,7 +26,7 @@ test('o main.jsx importa o CSS na ordem do registro (base, kit, shell e depois u
   const css = [...main.matchAll(/^import '(\.\/[^']+\.css)';$/gm)].map((m) => m[1]);
   const listed = [...registry.match(/export const stylesheets = \[([^\]]+)\]/)[1].matchAll(/'\.\/([^']+)'/g)].map((m) => `./routes/${m[1]}`);
   assert.deepEqual(css, ['./ui/theme.css', './ui/base.css', './ui/kit.css', './shell/shell.css', ...listed]);
-  assert.equal(listed.length, 9);
+  assert.equal(listed.length, 10);
   for (const file of css) assert.ok(existsSync(resolve(src, file)), file);
 });
 

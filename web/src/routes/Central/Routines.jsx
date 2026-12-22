@@ -3,7 +3,7 @@ import { fmtAgo } from '../../core/format.js';
 import { useAction } from '../../ui/actions.js';
 import { Banner, Button, Empty, IconButton, Segmented, Skeleton, Switch } from '../../ui/kit.jsx';
 import { Overlay } from '../../ui/Overlay.jsx';
-import { DAYS, SINGLE, TIMER_MINUTES, actionKey, actionLabel, actionOf, dayMarks, placeText, routineBody, routineProblems, toggleBody, whenText } from './central.js';
+import { DAYS, SINGLE, SUNRISE, TIMER_MINUTES, actionKey, actionLabel, actionOf, dayMarks, placeText, routineBody, routineProblems, sunriseEnd, toggleBody, whenText } from './central.js';
 
 const FORM = 'form-rotina';
 
@@ -32,8 +32,9 @@ export function RoutineForm({ initial, modes, places, people, onSave }) {
   const [person, setPerson] = useState(isPlace ? initial.person ?? '' : '');
   const [days, setDays] = useState(initial?.days ?? [0, 1, 2, 3, 4]);
   const [pick, setPick] = useState(initial ? actionKey(initial.action) : modes[0] ? `modo:${modes[0].id}` : 'ar-off');
+  const [sunrise, setSunrise] = useState(initial?.action.type === 'sunrise' ? { minutes: initial.action.minutes, brightness: initial.action.brightness } : { minutes: 20, brightness: 80 });
   const [tried, setTried] = useState(false);
-  const form = { name, trigger, time, place, event, between, person, days, action: actionOf(pick, initial) };
+  const form = { name, trigger, time, place, event, between, person, days, action: actionOf(pick, initial, sunrise) };
   const problems = routineProblems(form);
   return (
     <form id={FORM} className="col" onSubmit={(e) => { e.preventDefault(); setTried(true); if (!problems.length) onSave(routineBody(form, initial)); }}>
@@ -54,9 +55,19 @@ export function RoutineForm({ initial, modes, places, people, onSave }) {
         <select className="inp" value={pick} onChange={(e) => setPick(e.target.value)}>
           {initial && actionKey(initial.action) === 'atual' && <option value="atual">Ação atual (mantida)</option>}
           {modes.length > 0 && <optgroup label="Modos">{modes.map((m) => <option key={m.id} value={`modo:${m.id}`}>Modo {m.name}</option>)}</optgroup>}
+          <optgroup label="Despertar"><option value="despertar">Clarear a luz do quarto aos poucos</option></optgroup>
           <optgroup label="Ações avulsas">{SINGLE.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</optgroup>
         </select>
       </label>
+      {pick === 'despertar' && (
+        <>
+          <div className="grid two">
+            <label className="fld">Clarear durante<select className="inp" value={sunrise.minutes} onChange={(e) => setSunrise({ ...sunrise, minutes: Number(e.target.value) })}>{SUNRISE.minutes.map((m) => <option key={m} value={m}>{m} min</option>)}</select></label>
+            <label className="fld">Até o brilho de<select className="inp" value={sunrise.brightness} onChange={(e) => setSunrise({ ...sunrise, brightness: Number(e.target.value) })}>{SUNRISE.brightness.map((b) => <option key={b} value={b}>{b}%</option>)}</select></label>
+          </div>
+          <p className="sub">{trigger === 'time' && sunriseEnd(time, sunrise.minutes) ? `Começa bem fraquinha às ${time} e fica no brilho escolhido às ${sunriseEnd(time, sunrise.minutes)}. ` : ''}Só funciona com o interruptor do quarto ligado. Se você apagar ou mexer na luz, ela para.</p>
+        </>
+      )}
       <div className="col tight" role="group" aria-label="Dias da semana">
         <div className="row wrap">{DAYS.map((d, i) => { const on = days.includes(i); return <button key={d} type="button" className="chip" aria-pressed={on ? 'true' : 'false'} onClick={() => setDays((old) => (on ? old.filter((x) => x !== i) : [...old, i].sort()))}>{d}</button>; })}</div>
       </div>

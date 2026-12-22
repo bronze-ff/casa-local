@@ -89,11 +89,11 @@ test('Boundary: falha vira aviso com role=alert e botão; não recarrega sozinho
   assert.match(t.renderToStaticMarkup(t.React.createElement(t.Boundary, null, t.React.createElement('i', null, 'ok'))), /<i>ok<\/i>/);
 });
 
-test('navegação por layout: oito destinos em tablet/desktop/wide; bandeja e celular têm 5 abas + Mais e o menu fechado não deixa nada no Tab', opts, () => {
+test('navegação por layout: nove destinos em tablet/desktop/wide; bandeja e celular têm 5 abas + Mais e o menu fechado não deixa nada no Tab', opts, () => {
   const count = (html, pattern) => (html.match(pattern) || []).length;
   for (const layout of ['tablet', 'desktop', 'wide']) {
     const html = setup({ home: HOME, layout }).render({});
-    assert.equal(count(html, /class="navi"/g), 8, layout);
+    assert.equal(count(html, /class="navi"/g), 9, layout);
     assert.match(html, /aria-label="Seções"/);
   }
   const tray = setup({ home: HOME, layout: 'tray', search: '?tray=1' }).render({});

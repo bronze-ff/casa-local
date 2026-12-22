@@ -11,7 +11,8 @@ export const registry = {
   cameras: { Screen: lazy(() => import('./Cameras/Cameras.jsx')) },
   lab: { Screen: lazy(() => import('./Lab/Lab.jsx')) },
   central: { Screen: lazy(() => import('./Central/Central.jsx')) },
+  planta: { Screen: lazy(() => import('./Planta/Planta.jsx')) },
 };
 
 /** CSS das rotas novas, na ordem de importação que o main.jsx segue (boot.test.mjs confere). */
-export const stylesheets = ['./routes.css', './Inicio/inicio.css', './Luzes/luzes.css', './Clima/clima.css', './TV/tv.css', './Local/local.css', './Cameras/cameras.css', './Lab/lab.css', './Central/central.css'];
+export const stylesheets = ['./routes.css', './Inicio/inicio.css', './Luzes/luzes.css', './Clima/clima.css', './TV/tv.css', './Local/local.css', './Cameras/cameras.css', './Lab/lab.css', './Central/central.css', './Planta/planta.css'];

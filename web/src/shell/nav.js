@@ -9,6 +9,7 @@ export const DESTINATIONS = {
   cameras: { title: 'Câmeras', icon: 'cam', hint: 'Câmeras, movimento e replay' },
   lab: { title: 'Lab', icon: 'lab', hint: 'Servidor, serviços e modo jogo' },
   central: { title: 'Central', icon: 'central', hint: 'Rotinas, modos, avisos e saúde' },
+  planta: { title: 'Planta', icon: 'door', hint: 'A casa inteira num desenho só' },
 };
 
 /** Busca da barra superior: destinos e aparelhos que casam com o texto (sem acento e sem caixa). Função pura. */
@@ -27,7 +28,7 @@ export function searchItems(query, devices = [], cameras = []) {
 /** As cinco telas do dia a dia, na mesma ordem em todo layout. */
 export const MAIN = ['', 'cameras', 'clima', 'luzes', 'tv'];
 /** O resto fica atrás de "Mais" (celular e bandeja) ou num grupo menor no fim da barra lateral. */
-export const MORE = ['local', 'lab', 'central'];
+export const MORE = ['planta', 'local', 'lab', 'central'];
 export const SIDEBAR = [...MAIN, ...MORE];
 export const MOBILE_TABS = MAIN;
 
@@ -36,7 +37,7 @@ export const mobileTabActive = (name) => (MAIN.includes(name) ? name : 'mais');
 /** Destinos alcançáveis por navegação em cada layout (para provar que nenhuma rota some em nenhum tamanho). */
 export function reachable(layout) {
   if (layout === 'mobile') return [...MOBILE_TABS, ...MORE];
-  return [...SIDEBAR]; // os outros layouts alcançam as oito pela barra lateral ou por "Mais"
+  return [...SIDEBAR]; // os outros layouts alcançam as nove pela barra lateral ou por "Mais"
 }
 
 /**

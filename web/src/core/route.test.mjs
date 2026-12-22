@@ -21,8 +21,8 @@ test('hash: #/nome/param, #nome:p1:p2, oculto, alerta e desconhecida cai no Iní
   assert.deepEqual(parseHash('#desconhecida/x', names), { name: '', param: '' });
 });
 
-test('as oito rotas são alcançáveis e o link antigo vira o novo formato', () => {
-  assert.equal(ROUTE_NAMES.length, 8);
+test('as nove rotas são alcançáveis e o link antigo vira o novo formato', () => {
+  assert.equal(ROUTE_NAMES.length, 9);
   for (const name of ROUTE_NAMES) assert.equal(parseHash(`#/${name}`).name, name);
   assert.equal(hrefFor('clima', 'quarto'), '#/clima/quarto');
   assert.equal(hrefFor(''), '#/');

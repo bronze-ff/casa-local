@@ -13,6 +13,7 @@ import './routes/Local/local.css';
 import './routes/Cameras/cameras.css';
 import './routes/Lab/lab.css';
 import './routes/Central/central.css';
+import './routes/Planta/planta.css';
 import App from './boot/App.jsx';
 import { prepareBoot, registerOffline } from './boot/start.js';
 

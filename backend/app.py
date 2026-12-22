@@ -167,7 +167,8 @@ class CasaApp:
                 result["csrfToken"] = self.csrf_token
             return result
 
-    def command(self, device_id, body, origin=None, *, context=None):
+    def command(self, device_id, body, origin=None, *, context=None, quiet=False):
+        """`quiet`: passo repetido de um despertar; vale como qualquer comando, mas não enche as últimas ações."""
         context = context or command_context(budget=self.command_budget)
         with self.lock:
             device = next((d for d in self.devices if d["id"] == device_id), None)
@@ -212,7 +213,8 @@ class CasaApp:
                     device["estimatedAt"] = now()
                 device.update(connection="preview" if self.mode == "preview" else "online", confidence=result["confidence"], updatedAt=now())
                 message = f"{origin}: {result['message']}" if origin else result["message"]
-                self.recent.appendleft({"id": secrets.token_hex(6), "deviceId": device_id, "name": device["name"], "message": message, "status": result["status"], "createdAt": now()})
+                if not quiet:
+                    self.recent.appendleft({"id": secrets.token_hex(6), "deviceId": device_id, "name": device["name"], "message": message, "status": result["status"], "createdAt": now()})
                 state = deepcopy(device["state"])
                 if self.mode == "preview":
                     self.data_dir.mkdir(parents=True, exist_ok=True)

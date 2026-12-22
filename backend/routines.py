@@ -16,6 +16,7 @@ import secrets
 import threading
 import time
 
+from . import sunrise
 from .models import INVENTORY, AppError, validate_command
 
 GRACE_SECONDS = 300
@@ -33,6 +34,9 @@ def validate_action(action):
         return deepcopy(action)  # a existência do modo é conferida ao salvar (Routines.save)
     if action.get("type") == "device" and set(action) == {"type", "device", "values"} and action["device"] in DEVICE_KINDS:
         validate_command(DEVICE_KINDS[action["device"]], {"action": "set", "values": action["values"]})
+        return deepcopy(action)
+    if action.get("type") == "sunrise":
+        sunrise.validate(action, {device for device, kind in DEVICE_KINDS.items() if kind == "light"})
         return deepcopy(action)
     raise AppError("Ação inválida: escolha um modo ou um ajuste de luz ou ar.")
 
@@ -90,6 +94,7 @@ class Routines:
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
         self.thread = None
+        self.sunrise = sunrise.Sunrise(app, self.stop_event)
         self.last_error, self.last_error_at = None, None
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
@@ -235,9 +240,11 @@ class Routines:
                 self.wake.set()
 
     def run(self, name, action, timer_id=None):
-        details = {}
+        details, started = {}, None
         try:
-            if action["type"] == "scene":
+            if action["type"] == "sunrise":
+                started, ok = self.sunrise.begin(name, action, lambda reason: self._note(name, reason)), True
+            elif action["type"] == "scene":
                 result = self.app.scene(action["id"])
                 ok = result.get("status") != "partial"
                 if "evidenceSummary" in result:
@@ -249,7 +256,7 @@ class Routines:
                 if receipt is not None:
                     details = {"receipt": deepcopy(receipt), "uncertain": receipt["outcome"] in {"unconfirmed", "diverged"} or receipt["delivery"] == "unknown"}
                 ok = True
-            message = "executada" if ok else "executada com falhas"
+            message = started or ("executada" if ok else "executada com falhas")
         except Exception as error:
             self._record_error(error)
             ok, message = False, str(error)
@@ -272,6 +279,12 @@ class Routines:
             except Exception:
                 pass
         return ok
+
+    def _note(self, name, message):
+        """Fim antecipado de um despertar: entra no histórico, sem virar falha nem aviso."""
+        with self.lock:
+            self.log.append({"at": int(self.clock()), "name": name, "ok": True, "message": message})
+            self._save()
 
     def _record_error(self, error):
         with self.lock:

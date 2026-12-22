@@ -7,6 +7,7 @@ import { Icon } from '../../ui/Icon.jsx';
 import { Banner, Chip, Skeleton } from '../../ui/kit.jsx';
 import { useShell } from '../../shell/context.js';
 import { ClimateObject, LabCard, LastMotion, LightObject, Modes, OtherDevices, Presence, QuickTiles, RecentActions, Tiles, useClock, useHistory } from './Parts.jsx';
+import { Diary } from './Diary.jsx';
 import { HeroCameras, WideCameras } from './Wide.jsx';
 import { DEVICE_FILTERS, ambientOf, greetingFor, headlineOf, showsIn } from './view.js';
 
@@ -97,6 +98,7 @@ export default function Inicio() {
         <Modes scenes={home.scenes} devices={devices} blocked={blocked} />
         {!preview && <LastMotion motion={motion} cameraNames={names} row />}
         {located && <Presence location={location.data} />}
+        {!preview && <Diary names={names} />}
         <RecentActions actions={home.recentActions} />
       </div>
     );
@@ -129,6 +131,7 @@ export default function Inicio() {
           {show('tv') && <OtherDevices devices={others} />}
           {filter === 'tudo' && summary.length > 0 && <ul className="list-plain summary sand" aria-label="Resumo do ambiente">{summary.map(([label, value]) => <li key={label}><span className="cap">{label}</span><b>{value}</b></li>)}</ul>}
           {(show('lab') && lead) && <LabCard lab={lab} blocked={blocked} history={wide ? history : undefined} />}
+          {filter === 'tudo' && !preview && <Diary names={names} />}
           {filter === 'tudo' && <RecentActions actions={home.recentActions} />}
         </aside>
         {wide && filter === 'tudo' && <div className="cams"><WideCameras cameras={cameras} motion={motion} available={!preview} /></div>}

@@ -4,11 +4,11 @@ import { DESTINATIONS, MOBILE_TABS, MORE, SIDEBAR, connectionOf, mobileTabActive
 import { ROUTE_NAMES } from '../core/route.js';
 import { attributeFor, nextTheme, readTheme } from './theme-logic.js';
 
-test('as oito rotas são alcançáveis em todos os layouts (inclusive o celular via "Mais")', () => {
+test('as nove rotas são alcançáveis em todos os layouts (inclusive o celular via "Mais")', () => {
   for (const layout of ['mobile', 'tablet', 'desktop', 'wide', 'tray']) {
     assert.deepEqual([...reachable(layout)].sort(), [...ROUTE_NAMES].sort(), layout);
   }
-  assert.equal(MOBILE_TABS.length + MORE.length, 8);
+  assert.equal(MOBILE_TABS.length + MORE.length, 9);
   assert.deepEqual(Object.keys(DESTINATIONS).sort(), [...ROUTE_NAMES].sort());
   assert.deepEqual([...SIDEBAR].sort(), [...ROUTE_NAMES].sort());
 });

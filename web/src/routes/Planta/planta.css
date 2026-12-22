@@ -1,0 +1,15 @@
+/* Planta: grade de 6 colunas. Dentro de casa é vidro claro; fora é só contorno. O brilho da luz é um degradê parado. */
+.pl-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.pl-room { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; min-height: 92px; padding: 12px; border-radius: var(--r-m); border: 1px solid var(--glass-line); background: var(--glass-in); color: var(--ink); text-align: left; text-decoration: none; overflow: hidden; }
+.pl-room.in { background: var(--glass); box-shadow: inset 0 1px 0 var(--glass-hi); }
+.pl-room:disabled { cursor: not-allowed; }
+.pl-room.lit::before { content: ""; position: absolute; inset: 0; background: radial-gradient(90% 120% at 50% 0%, var(--pl-c, var(--glow)), transparent 75%); opacity: calc(var(--pl-o, .6) * .45); pointer-events: none; }
+.pl-room.now { border: 2px solid var(--warn); padding: 11px; }
+.pl-room[aria-pressed="true"]:not(.lit) { outline: 3px solid var(--focus); outline-offset: -3px; }
+.pl-room > * { position: relative; max-width: 100%; }
+.pl-ic { color: var(--mut); }
+.pl-room.now .pl-ic { color: var(--warn); }
+.pl-n { font-size: 14.5px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.pl-v { font-size: 12.5px; color: var(--mut); line-height: 1.3; }
+.pl-room.lit .pl-v { color: var(--ink); }
+@media (min-width: 760px) { .pl-grid { gap: 12px; } .pl-room { min-height: 112px; padding: 16px; } .pl-room.now { padding: 15px; } }
