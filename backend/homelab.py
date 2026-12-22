@@ -49,6 +49,7 @@ SERVICES = [
     {"id": "sonarr", "name": "Sonarr", "purpose": "Séries e animes", "link": ("https", 8450)},
     {"id": "prowlarr", "name": "Prowlarr", "purpose": "Indexadores", "link": ("https", 8451)},
     {"id": "bazarr", "name": "Bazarr", "purpose": "Legendas PT-BR", "link": ("https", 8452)},
+    {"id": "fliperama", "name": "Fliperama", "purpose": "Jogos antigos no navegador", "link": ("https", 8453)},
     {"id": "unpackerr", "name": "Unpackerr", "purpose": "Extrai downloads compactados", "link": None},
     {"id": "flaresolverr", "name": "FlareSolverr", "purpose": "Apoio aos indexadores", "link": None},
 ]
@@ -62,7 +63,7 @@ KEEP_IN_GAME = {"ntfy", "uptime-kuma", "diun", "dozzle", "opengym-api", "opengym
 # Unpackerr e FlareSolverr não têm página publicada: somem da lista nesse caso.
 MEDIA_HOST = (os.environ.get("CASA_MEDIA_HOST") or "").strip().rstrip(".") or None
 MEDIA_PROBES = {"jellyfin": "/jellyfin/health", "seerr": ":8446/api/v1/status", "qbittorrent": ":8448/", "radarr": ":8449/ping",
-                "sonarr": ":8450/ping", "prowlarr": ":8451/ping", "bazarr": ":8452/"}
+                "sonarr": ":8450/ping", "prowlarr": ":8451/ping", "bazarr": ":8452/", "fliperama": ":8453/letra.woff2"}
 MEDIA_HIDDEN = {"unpackerr", "flaresolverr"}
 HISTORY_EVERY, HISTORY_POINTS = 300, 288  # um ponto a cada 5 min, 24 h
 
