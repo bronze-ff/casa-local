@@ -6,6 +6,7 @@ import { hrefFor } from '../core/route.js';
 import { Icon } from '../ui/Icon.jsx';
 import { Overlay } from '../ui/Overlay.jsx';
 import { Banner, Empty, IconButton, Skeleton, Status, ToastProvider } from '../ui/kit.jsx';
+import Atmosphere from './Atmosphere.jsx';
 import Boundary from './Boundary.jsx';
 import { ShellContext } from './context.js';
 import { DESTINATIONS, MAIN, MORE, connectionOf, mobileTabActive, searchItems } from './nav.js';
@@ -136,6 +137,7 @@ export default function Shell({ route, layout, tray, registry = {} }) {
   return (
     <ToastProvider>
       <ShellContext.Provider value={value}>
+        <Atmosphere devices={home?.devices} />
         <a className="skip" href="#conteudo" onClick={skipToContent}>Pular para o conteúdo</a>
         <div className={`app ${layout}`}>
           {roomy && (
