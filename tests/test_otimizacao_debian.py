@@ -119,6 +119,21 @@ class BackupNoDebian(unittest.TestCase):
         self.assertIsNone(self.run_with("LoadState=not-found\nLastTriggerUSec=\n", "Result=success\n"))
         self.assertIsNone(self.run_with("LoadState=loaded\nLastTriggerUSec=n/a\n", "Result=success\nActiveState=inactive\n")["last"])
 
+    def test_sem_timer_e_sem_arquivos_esconde_so_no_linux(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from backend import homelab
+        with TemporaryDirectory() as folder, patch.object(homelab, "BACKUP_DIR", Path(folder)), \
+             patch.object(homelab, "systemd_backup", return_value=None):
+            with patch.object(homelab, "NATIVE", True):
+                self.assertIsNone(homelab.Homelab.backups())
+            with patch.object(homelab, "NATIVE", False):
+                self.assertEqual(homelab.Homelab.backups()["count"], 0)
+            (Path(folder) / "homelab-20261222.tar.gz").write_bytes(b"x")
+            with patch.object(homelab, "NATIVE", True):
+                self.assertEqual(homelab.Homelab.backups()["count"], 1)
+
 
 class DigestDoDvr(unittest.TestCase):
     """O DVR bloqueia a conta com logins errados: uma tentativa por foto e pausa ao primeiro 401."""

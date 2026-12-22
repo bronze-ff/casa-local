@@ -446,6 +446,7 @@ class Homelab:
 
         No Linux nativo (debian) o backup de verdade é o timer systemd BACKUP_UNIT (restic para fora de casa): vale o
         último disparo dele e se o serviço terminou bem. Sem esse timer, cai na pasta de arquivos, como no PC.
+        Sem timer e sem arquivos no Linux, não há backup configurado: devolve None e o Lab esconde a linha.
         """
         if NATIVE and BACKUP_UNIT:
             unit = systemd_backup(BACKUP_UNIT)
@@ -456,7 +457,7 @@ class Homelab:
         except OSError:
             files = []
         if not files:
-            return {"last": None, "count": 0, "sizeMb": None}
+            return None if NATIVE else {"last": None, "count": 0, "sizeMb": None}
         latest = files[-1].stat()
         return {"last": int(latest.st_mtime), "count": len(files), "sizeMb": round(latest.st_size / 2**20)}
 
