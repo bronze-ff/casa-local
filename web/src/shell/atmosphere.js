@@ -56,6 +56,9 @@ function match(rgb, limit, theme) {
   return mix(rgb, [255, 255, 255], high);
 }
 
+/** Tempo lá fora: puxa os tons da hora para o cinza da nuvem, o azul da chuva ou o roxo do temporal. Parado, sem gotas nem raios. */
+const WEATHER = { partly: ['#A9B0B4', 0.2], cloudy: ['#90979B', 0.6], fog: ['#A9ABAA', 0.7], rain: ['#5F7F9E', 0.72], storm: ['#5B5488', 0.8], snow: ['#B9C6D2', 0.7] };
+
 /** Tons da hora, em passos de 10 min (o fundo não muda a cada segundo). */
 export function skyAt(minutes) {
   const at = Math.floor((((minutes % 1440) + 1440) % 1440) / 10) * 10;
@@ -81,9 +84,10 @@ export function litLamps(devices) {
 }
 
 /** Camadas do fundo, da de cima para a de baixo: { size, at, rgb, alpha }. */
-export function layers(theme, minutes, lamps = []) {
+export function layers(theme, minutes, lamps = [], weather = null) {
   const { spots } = BLOBS[theme];
-  const sky = skyAt(minutes);
+  const [cloud, strength] = WEATHER[weather] ?? ['#000000', 0];
+  const sky = skyAt(minutes).map((rgb) => mix(rgb, channels(cloud), strength));
   const glow = lamps.map((lamp) => ({ size: [42, 46], at: lamp.at, rgb: match(lamp.rgb, LAMP_LIMIT[theme], theme), alpha: Math.round(lamp.strength * (theme === 'dark' ? 0.62 : 0.6) * 100) / 100 }));
   const tint = spots.map((spot, i) => {
     return { size: spot.size, at: spot.at, rgb: match(sky[i], spot.limit, theme), alpha: spot.alpha };
@@ -92,7 +96,7 @@ export function layers(theme, minutes, lamps = []) {
 }
 
 /** Texto CSS do fundo inteiro (opaco). */
-export function background(theme, minutes, lamps) {
-  const parts = layers(theme, minutes, lamps).map(({ size, at, rgb, alpha }) => `radial-gradient(${size[0]}% ${size[1]}% at ${at[0]}% ${at[1]}%, rgba(${rgb.join(', ')}, ${alpha}), transparent 70%)`);
+export function background(theme, minutes, lamps, weather) {
+  const parts = layers(theme, minutes, lamps, weather).map(({ size, at, rgb, alpha }) => `radial-gradient(${size[0]}% ${size[1]}% at ${at[0]}% ${at[1]}%, rgba(${rgb.join(', ')}, ${alpha}), transparent 70%)`);
   return [...parts, BLOBS[theme].gradient].join(', ');
 }

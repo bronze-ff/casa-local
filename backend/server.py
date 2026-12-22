@@ -34,6 +34,7 @@ from .notify import Notifier
 from .shortcuts import Shortcuts
 from .samsung_tv import SamsungTVs
 from .models import AppError, VERSION, command_context
+from .weather import Weather
 
 MAX_BODY = 16384
 CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'{ws}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
@@ -93,6 +94,7 @@ class CasaServer(ThreadingHTTPServer):
         self.motion = MotionWatcher(self.cameras, store)
         self.diary = Diary(store, app, self.motion, self.energy)
         self.plan = Plan(store)
+        self.weather = Weather(store)
         self.tvs = SamsungTVs(store, preview=not local)
         self.replays = Replays(self.cameras, offset=lambda: self.motion.offset)
         if local:
@@ -118,6 +120,7 @@ class CasaServer(ThreadingHTTPServer):
             self.routines.start()
             self.motion.start()
             self.diary.start(self.background)
+            self.weather.start(self.background)
             self.tvs.start(self.background)
             self.backups.start(self.background)
             self.homelab.start()
@@ -506,6 +509,8 @@ class CasaHandler(BaseHTTPRequestHandler):
                 self.json_response(200, self.server.diary.status())
             elif path == "/api/plan":
                 self.json_response(200, self.server.plan.status())
+            elif path == "/api/weather":
+                self.json_response(200, self.server.weather.status())
             elif path == "/api/motion":
                 self.json_response(200, self.server.motion.status())
             elif path == "/api/motion/recentes":

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { usePoll } from '../core/hooks.js';
 import { background, litLamps } from './atmosphere.js';
 
 const minuteNow = () => { const now = new Date(); return now.getHours() * 60 + now.getMinutes(); };
@@ -12,8 +13,9 @@ export default function Atmosphere({ devices }) {
     return () => clearInterval(timer);
   }, []);
   const lamps = useMemo(() => litLamps(devices), [devices]);
-  const dark = background('dark', minutes, lamps);
-  const light = background('light', minutes, lamps);
+  const weather = usePoll('/api/weather', 900000).data?.now?.kind; // sem previsão, fica só a hora
+  const dark = background('dark', minutes, lamps, weather);
+  const light = background('light', minutes, lamps, weather);
   // Duas camadas fixas: a de cima só muda de opacidade. A cor nova entra sempre na que está escondida.
   const [paint, setPaint] = useState({ under: { dark, light }, over: { dark, light }, top: false });
   const current = paint.top ? paint.over : paint.under;

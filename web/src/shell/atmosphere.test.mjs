@@ -31,8 +31,10 @@ test('em nenhuma hora nem com qualquer lâmpada o fundo fica pior para ler do qu
   const limits = { dark: extreme('dark', still('dark')), light: extreme('light', still('light')) };
   for (let minutes = 0; minutes < 1440; minutes += 30) {
     for (const lamps of sets) {
-      assert.ok(extreme('dark', layers('dark', minutes, lamps)) <= limits.dark * 1.01, `escuro ${minutes}`);
-      assert.ok(extreme('light', layers('light', minutes, lamps)) >= limits.light * 0.99, `claro ${minutes}`);
+      for (const weather of lamps.length ? ['storm'] : [null, 'partly', 'cloudy', 'fog', 'rain', 'storm', 'snow']) {
+        assert.ok(extreme('dark', layers('dark', minutes, lamps, weather)) <= limits.dark * 1.01, `escuro ${minutes} ${weather}`);
+        assert.ok(extreme('light', layers('light', minutes, lamps, weather)) >= limits.light * 0.99, `claro ${minutes} ${weather}`);
+      }
     }
   }
 });
@@ -44,6 +46,17 @@ test('a hora muda o tom: madrugada é azul, pôr do sol é quente, e meia-noite 
   assert.ok(dusk[0] > dusk[2], 'pôr do sol quente');
   assert.deepEqual(skyAt(1439), skyAt(0));
   assert.deepEqual(skyAt(1440), skyAt(0));
+});
+
+test('o tempo muda o tom, e sem previsão (ou tipo desconhecido) fica só a hora', () => {
+  const plain = background('dark', 780, []);
+  assert.equal(background('dark', 780, [], undefined), plain);
+  assert.equal(background('dark', 780, [], 'granizo'), plain);
+  assert.equal(background('dark', 780, [], 'clear'), plain);
+  const seen = ['partly', 'cloudy', 'fog', 'rain', 'storm', 'snow'].map((kind) => background('dark', 780, [], kind));
+  assert.equal(new Set([plain, ...seen]).size, 7);
+  const [rain] = layers('dark', 1000, [], 'rain');
+  assert.ok(rain.rgb[2] > rain.rgb[0], 'chuva azulada mesmo no fim de tarde');
 });
 
 test('muda no máximo a cada 10 minutos', () => {
